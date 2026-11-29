@@ -1,99 +1,56 @@
 import { round2 } from "./format";
 
-/** Tipo de cliente. Los mecánicos y talleres acceden al cashback más alto. */
+/**
+ * Tipo de cliente. Se guarda porque un taller no compra como un particular
+ * —sirve para la ficha, el comprobante y lo que venga del lado B2B—, pero ya no
+ * cambia el cashback: desde la unificación, todos reciben lo mismo.
+ */
 export type CustomerType = "persona" | "mecanico";
 
-export type TierId = "regular" | "mayor" | "frecuente";
-
-export interface Tier {
-  id: TierId;
-  label: string;
-  /** Porcentaje sobre el monto de la compra, sin contar el envío. */
-  rate: number;
-  /** Tope de cashback por compra, en soles. */
-  cap: number;
-  detail: string;
-}
-
 /**
- * Niveles de cashback del programa de fidelización.
- * Las tasas y topes siguen la tabla comercial acordada: las compras regulares y
- * los repuestos originales tienen el margen más ajustado, los alternativos y las
- * compras grandes permiten devolver más, y los talleres reciben el máximo porque
- * compran todas las semanas y recomiendan la tienda.
+ * Cashback del programa de fidelización: 1% de la compra, igual para todos.
+ *
+ * Antes había tres niveles —2.5%, 5% y 7%— según el tipo de cuenta, el tamaño
+ * del pedido y la proporción de repuestos alternativos. El negocio los unificó
+ * en una sola tasa, y con eso el nivel dejó de existir: si todos cobran igual,
+ * una tabla de niveles solo promete una diferencia que no hay.
+ *
+ * Para volver a diferenciar basta con reponer la rama; lo que no debe quedar es
+ * una tasa en el código y otra en la pantalla, así que todo lo que se muestra
+ * sale de estas dos constantes.
  */
-export const tiers: Record<TierId, Tier> = {
-  regular: {
-    id: "regular",
-    label: "Compra regular",
-    rate: 0.025,
-    cap: 20,
-    detail: "2.5% en compras regulares y repuestos originales, hasta S/ 20 por pedido.",
-  },
-  mayor: {
-    id: "mayor",
-    label: "Compra mayor",
-    rate: 0.05,
-    cap: 40,
-    detail: "5% en compras grandes o con repuestos alternativos, hasta S/ 40 por pedido.",
-  },
-  frecuente: {
-    id: "frecuente",
-    label: "Taller o mecánico",
-    rate: 0.07,
-    cap: 80,
-    detail: "7% para talleres y mecánicos registrados, hasta S/ 80 por pedido.",
-  },
-};
+export const CASHBACK_RATE = 0.01;
 
-/** Porcentaje legible, sin decimales sobrantes: 0.025 da "2.5%" y 0.05 da "5%". */
+/** Tope por pedido, en soles. Al 1% recién muerde pasando los S/ 8 000. */
+export const CASHBACK_CAP = 80;
+
+/** Porcentaje legible, sin decimales sobrantes: 0.01 da "1%" y 0.025 da "2.5%". */
 export function formatRate(rate: number) {
   return `${Math.round(rate * 1000) / 10}%`;
 }
 
-/** Monto desde el cual un pedido cuenta como "compra mayor". */
-export const BIG_PURCHASE_FROM = 500;
-
-/** Proporción del monto en repuestos alternativos que activa el nivel "mayor". */
-const ALTERNATIVE_SHARE_THRESHOLD = 0.5;
-
 export interface CashbackInput {
   /** Monto del pedido tras descuentos y sin incluir el envío. */
   amount: number;
-  /** Proporción del monto que corresponde a repuestos alternativos, de 0 a 1. */
-  alternativeShare: number;
-  customerType: CustomerType;
 }
 
 export interface CashbackResult {
-  tier: Tier;
+  rate: number;
   /** Cashback a acreditar, ya aplicado el tope. */
   amount: number;
   /** Cuánto habría correspondido sin el tope, para explicarlo en la interfaz. */
   beforeCap: number;
   capped: boolean;
-  /** Por qué le tocó este nivel, en lenguaje para el cliente. */
-  reason: string;
 }
 
-export function resolveCashback({ amount, alternativeShare, customerType }: CashbackInput): CashbackResult {
-  let tier = tiers.regular;
-  let reason = "Compra regular de repuestos originales.";
-
-  if (customerType === "mecanico") {
-    tier = tiers.frecuente;
-    reason = "Cuenta de taller o mecánico registrado.";
-  } else if (amount >= BIG_PURCHASE_FROM) {
-    tier = tiers.mayor;
-    reason = `Compra mayor a S/ ${BIG_PURCHASE_FROM}.`;
-  } else if (alternativeShare > ALTERNATIVE_SHARE_THRESHOLD) {
-    tier = tiers.mayor;
-    reason = "La mayor parte del pedido son repuestos alternativos.";
-  }
-
-  const beforeCap = round2(Math.max(0, amount) * tier.rate);
-  const capped = beforeCap > tier.cap;
-  return { tier, amount: round2(Math.min(beforeCap, tier.cap)), beforeCap, capped, reason };
+export function resolveCashback({ amount }: CashbackInput): CashbackResult {
+  const beforeCap = round2(Math.max(0, amount) * CASHBACK_RATE);
+  return {
+    rate: CASHBACK_RATE,
+    amount: round2(Math.min(beforeCap, CASHBACK_CAP)),
+    beforeCap,
+    capped: beforeCap > CASHBACK_CAP,
+  };
 }
 
 export type WalletTxType = "cashback" | "pago" | "ajuste";

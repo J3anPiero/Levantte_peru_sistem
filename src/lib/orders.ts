@@ -14,8 +14,8 @@ export interface PlacedOrder extends Order {
   invoiceNumber: string;
   /** Saldo de la billetera aplicado a este pedido. */
   walletUsed?: number;
-  /** Cashback acreditado, con el nivel que lo originó. */
-  cashback?: { amount: number; tierLabel: string; rate: number };
+  /** Cashback acreditado y la tasa con la que se calculó. */
+  cashback?: { amount: number; rate: number };
 }
 
 const KEY = "gaudi-orders-v1";

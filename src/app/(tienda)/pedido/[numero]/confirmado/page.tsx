@@ -10,6 +10,7 @@ import { getProduct } from "@/lib/catalog";
 import { formatDateTime, formatPrice } from "@/lib/format";
 import { getPlacedOrder, type PlacedOrder } from "@/lib/orders";
 import { whatsappLink } from "@/lib/site";
+import { formatRate } from "@/lib/wallet";
 
 const timeline = [
   { title: "Pago confirmado", detail: "Recibimos tu pago y registramos el pedido." },
@@ -126,8 +127,8 @@ export default function OrderConfirmedPage({ params }: { params: Promise<{ numer
             <div className="flex items-start gap-2.5 rounded-xl bg-ok-soft p-3.5 text-[13px] leading-relaxed text-ok">
               <Gift className="mt-0.5 size-4 shrink-0" strokeWidth={2.2} />
               <span>
-                <strong>Abonamos {formatPrice(order.cashback.amount)} a tu billetera</strong> por esta compra, nivel{" "}
-                {order.cashback.tierLabel}. Úsalo como descuento en tu próximo pedido.
+                <strong>Abonamos {formatPrice(order.cashback.amount)} a tu billetera</strong> por esta compra, el{" "}
+                {formatRate(order.cashback.rate)} de los repuestos. Úsalo como descuento en tu próximo pedido.
                 <br />
                 <Link href="/cuenta" className="font-semibold text-ok underline">Ver mi billetera</Link>
               </span>

@@ -8,7 +8,7 @@ import { useAuth } from "@/components/auth/auth-provider";
 import { demoAccount } from "@/data/demo-account";
 import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import { formatDateTime, formatPrice } from "@/lib/format";
-import { formatRate, tiers, type CustomerType } from "@/lib/wallet";
+import { CASHBACK_CAP, CASHBACK_RATE, formatRate, type CustomerType } from "@/lib/wallet";
 import { site } from "@/lib/site";
 
 function DemoNotice() {
@@ -144,8 +144,11 @@ function RegisterForm() {
         <legend className="label mb-1.5">Tipo de cuenta</legend>
         <div className="grid gap-2.5 sm:grid-cols-2">
           {([
-            { id: "persona" as const, title: "Cliente particular", detail: `Cashback desde ${formatRate(tiers.regular.rate)} por compra.` },
-            { id: "mecanico" as const, title: "Taller o mecánico", detail: `Cashback de ${formatRate(tiers.frecuente.rate)}, el más alto del programa.` },
+            /* El cashback ya no depende del tipo de cuenta, así que aquí se
+               describe para qué sirve elegir uno u otro en lugar de prometer
+               porcentajes distintos que hoy serían el mismo número. */
+            { id: "persona" as const, title: "Cliente particular", detail: "Boleta a tu nombre y seguimiento de tus pedidos." },
+            { id: "mecanico" as const, title: "Taller o mecánico", detail: "Factura con RUC y atención para compras de taller." },
           ]).map((opt) => (
             <label
               key={opt.id}
@@ -190,32 +193,24 @@ function RegisterForm() {
   );
 }
 
-function CashbackTable({ activeId }: { activeId?: string }) {
+/*
+ * Antes aquí había una tabla de tres niveles con tasas distintas. Con una sola
+ * tasa para todos, esa tabla prometía una diferencia que ya no existe, así que
+ * ahora se dice el número una vez y se explica la letra chica: sobre qué se
+ * calcula, cuál es el tope y cuándo entra el saldo.
+ */
+function CashbackCard() {
   return (
-    <div className="overflow-x-auto rounded-xl border border-line">
-      <table className="w-full border-collapse text-sm">
-        <thead>
-          <tr className="bg-[#fafafb] text-left text-[11px] font-semibold tracking-[0.08em] text-muted uppercase">
-            <th className="px-3.5 py-3">Nivel</th>
-            <th className="px-3.5 py-3">Cashback</th>
-            <th className="px-3.5 py-3">Tope por compra</th>
-          </tr>
-        </thead>
-        <tbody>
-          {Object.values(tiers).map((t) => (
-            <tr key={t.id} className={clsx("border-t border-line", activeId === t.id && "bg-brand-soft")}>
-              <td className="px-3.5 py-3">
-                <strong>{t.label}</strong>
-                {activeId === t.id && <span className="ml-2 rounded-full bg-brand px-2 py-0.5 text-[11px] font-bold text-white">Tu nivel</span>}
-                <br />
-                <span className="text-xs text-muted">{t.detail}</span>
-              </td>
-              <td className="px-3.5 py-3 font-display font-bold text-brand">{formatRate(t.rate)}</td>
-              <td className="px-3.5 py-3">{formatPrice(t.cap)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div className="flex flex-col gap-3 rounded-xl border border-line p-5">
+      <div className="flex items-baseline gap-2.5">
+        <span className="font-display text-[40px] leading-none font-extrabold text-brand">{formatRate(CASHBACK_RATE)}</span>
+        <span className="text-sm font-semibold">de vuelta en cada compra</span>
+      </div>
+      <ul className="m-0 flex list-none flex-col gap-2 p-0 text-[13px] leading-relaxed text-muted">
+        <li>Se calcula sobre el monto de los repuestos ya con descuentos, sin contar el envío.</li>
+        <li>Hasta {formatPrice(CASHBACK_CAP)} por pedido.</li>
+        <li>Igual para todos: no cambia por el tipo de cuenta ni por el tamaño del pedido.</li>
+      </ul>
     </div>
   );
 }
@@ -272,17 +267,16 @@ export default function AccountPage() {
                 <li className="flex gap-2.5"><Check className="mt-0.5 size-4 shrink-0 text-brand" />Compras un repuesto y recibes un porcentaje de vuelta.</li>
                 <li className="flex gap-2.5"><Check className="mt-0.5 size-4 shrink-0 text-brand" />El saldo entra a tu billetera apenas confirmas el pedido.</li>
                 <li className="flex gap-2.5"><Check className="mt-0.5 size-4 shrink-0 text-brand" />Lo usas como descuento en tu próxima compra.</li>
-                <li className="flex gap-2.5"><Wrench className="mt-0.5 size-4 shrink-0 text-brand" />Los talleres reciben el porcentaje más alto.</li>
+                <li className="flex gap-2.5"><Wrench className="mt-0.5 size-4 shrink-0 text-brand" />El mismo {formatRate(CASHBACK_RATE)} para particulares y talleres.</li>
               </ul>
             </div>
-            <CashbackTable />
+            <CashbackCard />
           </aside>
         </div>
       </div>
     );
   }
 
-  const tierId = user.customerType === "mecanico" ? "frecuente" : undefined;
 
   return (
     <div className="container-x flex flex-col gap-6 py-6 pb-20">
@@ -324,14 +318,8 @@ export default function AccountPage() {
 
         <div className="flex flex-col gap-5">
           <section className="flex flex-col gap-3">
-            <h2 className="text-lg font-bold">Tu nivel de cashback</h2>
-            <CashbackTable activeId={tierId} />
-            {!tierId && (
-              <p className="m-0 text-[13px] text-muted">
-                El nivel se calcula en cada pedido: sube a <strong>Compra mayor</strong> si el pedido supera S/ 500 o si
-                la mayor parte son repuestos alternativos.
-              </p>
-            )}
+            <h2 className="text-lg font-bold">Tu cashback</h2>
+            <CashbackCard />
           </section>
 
           <section className="card overflow-hidden">

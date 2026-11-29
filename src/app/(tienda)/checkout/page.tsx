@@ -7,7 +7,7 @@ import clsx from "clsx";
 import { ArrowLeft, Building2, CreditCard, Gift, Landmark, Lock, MessageCircle, Smartphone, Store, Truck, Wallet } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { useCart } from "@/components/cart/cart-provider";
-import { formatRate, maxWalletUse, resolveCashback } from "@/lib/wallet";
+import { CASHBACK_CAP, formatRate, maxWalletUse, resolveCashback } from "@/lib/wallet";
 import { CheckoutSteps } from "@/components/checkout/checkout-steps";
 import { PartIllustration } from "@/components/product/part-illustration";
 import { formatPrice, igvIncluded, round2 } from "@/lib/format";
@@ -97,11 +97,7 @@ export default function CheckoutPage() {
 
   // El cashback se calcula sobre el dinero realmente pagado por los repuestos,
   // no sobre el saldo reutilizado, para que la billetera no se retroalimente.
-  const cashback = resolveCashback({
-    amount: Math.max(0, afterDiscount - walletUsed),
-    alternativeShare: cart.alternativeShare,
-    customerType: user?.customerType ?? "persona",
-  });
+  const cashback = resolveCashback({ amount: Math.max(0, afterDiscount - walletUsed) });
 
   if (!cart.hydrated) return <div className="container-x py-16 text-sm text-muted">Cargando…</div>;
   if (cart.lines.length === 0) {
@@ -161,7 +157,7 @@ export default function CheckoutPage() {
       shippingAddress: form.envio === "tienda" ? site.address : `${form.direccion}, ${form.distrito}, ${form.departamento}${form.referencia ? ` · Ref. ${form.referencia}` : ""}`,
       estimatedDelivery: shipping.eta,
       walletUsed,
-      cashback: user && cashback.amount > 0 ? { amount: cashback.amount, tierLabel: cashback.tier.label, rate: cashback.tier.rate } : undefined,
+      cashback: user && cashback.amount > 0 ? { amount: cashback.amount, rate: cashback.rate } : undefined,
     });
 
     if (user) {
@@ -169,7 +165,7 @@ export default function CheckoutPage() {
         addTransaction({ type: "pago", amount: -walletUsed, note: "Saldo usado en tu compra", orderNumber: number });
       }
       if (cashback.amount > 0) {
-        addTransaction({ type: "cashback", amount: cashback.amount, note: `Cashback ${cashback.tier.label}`, orderNumber: number });
+        addTransaction({ type: "cashback", amount: cashback.amount, note: "Cashback por tu pedido", orderNumber: number });
       }
     }
 
@@ -331,7 +327,7 @@ export default function CheckoutPage() {
                     <span>
                       Ganarás <strong>{formatPrice(cashback.amount)}</strong> en tu billetera con esta compra.
                       <br />
-                      <span className="text-muted">{cashback.reason} Nivel {cashback.tier.label}, {formatRate(cashback.tier.rate)}{cashback.capped ? `, con tope de ${formatPrice(cashback.tier.cap)}` : ""}.</span>
+                      <span className="text-muted">{formatRate(cashback.rate)} sobre los repuestos, sin contar el envío{cashback.capped ? `, con tope de ${formatPrice(CASHBACK_CAP)} por pedido` : ""}.</span>
                     </span>
                   </div>
                 )}
@@ -341,7 +337,7 @@ export default function CheckoutPage() {
                 <Gift className="mt-0.5 size-4 shrink-0 text-brand" strokeWidth={2.2} />
                 <span>
                   <Link href="/cuenta" className="font-semibold">Crea tu cuenta</Link> y esta compra te devolvería{" "}
-                  <strong>{formatPrice(resolveCashback({ amount: afterDiscount, alternativeShare: cart.alternativeShare, customerType: "persona" }).amount)}</strong> en saldo para tu próximo pedido.
+                  <strong>{formatPrice(resolveCashback({ amount: afterDiscount }).amount)}</strong> en saldo para tu próximo pedido.
                 </span>
               </div>
             )}

@@ -20,11 +20,7 @@ export default function CartPage() {
   const cart = useCart();
   const { user } = useAuth();
   const [code, setCode] = useState("");
-  const cashback = resolveCashback({
-    amount: cart.subtotal - cart.discount,
-    alternativeShare: cart.alternativeShare,
-    customerType: user?.customerType ?? "persona",
-  });
+  const cashback = resolveCashback({ amount: cart.subtotal - cart.discount });
 
   if (!cart.hydrated) {
     return <div className="container-x py-16 text-sm text-muted">Cargando tu carrito…</div>;

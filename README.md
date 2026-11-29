@@ -245,13 +245,17 @@ tratamiento exige convenio y base legal, además de registrar el consentimiento 
 
 ## Cuentas y billetera con cashback
 
-`src/lib/wallet.ts` define los tres niveles del programa, con su porcentaje y su tope por pedido:
+`src/lib/wallet.ts` define el programa en dos constantes, y de ahí sale todo lo que se muestra:
 
-| Nivel | Cashback | Tope | Cuándo aplica |
-|---|---|---|---|
-| Compra regular | 2.5% | S/ 20 | Compras regulares y repuestos originales |
-| Compra mayor | 5% | S/ 40 | Pedido sobre S/ 500, o mayoría de repuestos alternativos |
-| Taller o mecánico | 7% | S/ 80 | Cuentas registradas como taller |
+| Constante | Valor | Qué es |
+|---|---|---|
+| `CASHBACK_RATE` | **1%** | Sobre el monto de los repuestos ya con descuentos, sin el envío |
+| `CASHBACK_CAP` | S/ 80 | Tope por pedido; al 1% recién muerde pasando los S/ 8 000 |
+
+Es una sola tasa para todos. Hubo tres niveles —2.5%, 5% y 7% según el tipo de cuenta, el tamaño
+del pedido y la proporción de repuestos alternativos— y el negocio los unificó. El tipo de cuenta
+(`persona` o `mecanico`) se sigue guardando para la boleta o factura, pero ya no cambia lo que se
+devuelve. Para volver a diferenciar hay que reponer la rama en `resolveCashback`.
 
 Dos reglas de negocio quedaron fijadas en el código y conviene revisarlas: el saldo se aplica
 primero a los repuestos y después al envío, y el cashback se calcula sobre el dinero realmente
@@ -260,7 +264,7 @@ pagado, descontando el saldo usado, para que la billetera no se retroalimente.
 ### Entrar como cliente
 
 En `/cuenta` hay un botón **Entrar con la cuenta de prueba**, y los mismos datos se pueden escribir
-a mano: `cliente@demo.gaudi.pe` / `clientedemo`. Viene con S/ 47.30 de saldo y tres movimientos para
+a mano: `cliente@demo.gaudi.pe` / `clientedemo`. Viene con S/ 9.06 de saldo y tres movimientos para
 que el área de cliente no se vea vacía.
 
 La cuenta se define en `src/data/demo-account.ts` y `auth-provider.tsx` la siembra la primera vez
