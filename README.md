@@ -292,6 +292,27 @@ que un repuesto descatalogado no rompa la página.
 Como el carrito, es por navegador y no viaja con la cuenta. Cuando entre el backend, la lista
 debería colgar del usuario para que se vea también desde el celular.
 
+## El catálogo: cuadrícula y lista
+
+`/catalogo` se ve en rejilla de tarjetas o en filas, y la vista viaja en la URL
+(`?vista=lista`), no en el estado del componente: así se puede enlazar y compartir, el botón atrás
+funciona, y los filtros y la paginación la conservan. La fila (`ProductRow`) existe para comparar:
+en una rejilla hay que saltar la vista entre tarjetas para enfrentar dos precios, y en una fila los
+importes caen en la misma columna.
+
+## El panel: qué funciona y qué no
+
+El panel de `/admin` es una maqueta navegable sobre datos de demostración, y lo dice en la cabecera.
+La diferencia entre lo que funciona y lo que no es visible, no hay que adivinarla:
+
+- **Funciona de verdad**: la navegación, las tablas, el gráfico de ventas y los dos botones de
+  exportar, que arman el CSV en el navegador con `ExportCsvButton` (separador `;` y BOM, porque el
+  destino es Excel en español).
+- **Reservado para la fase 2**: crear o editar productos, importar CSV, ver el detalle de un pedido,
+  el buscador del panel y las notificaciones. Se muestran deshabilitados y con el motivo en el
+  tooltip (`PendingAction`). Un botón que se deja pulsar y no hace nada se lee como un panel roto;
+  uno deshabilitado que explica por qué, como un panel a medio construir, que es lo que es.
+
 ## Cupones de prueba
 
 `FRENOS20` (20 % en frenos) y `BIENVENIDO10` (10 % general), definidos en `cart-provider.tsx`.

@@ -5,6 +5,7 @@ import { products, productsPendingPrice } from "@/data/products";
 import { productBrand, productCategory } from "@/lib/catalog";
 import { formatPrice } from "@/lib/format";
 import { PartIllustration } from "@/components/product/part-illustration";
+import { PendingAction } from "@/components/admin/pending-action";
 
 export const metadata: Metadata = { title: "Productos" };
 
@@ -19,8 +20,8 @@ export default function AdminProducts() {
           <p className="mt-1 text-sm text-muted">{products.length} productos en el catálogo</p>
         </div>
         <div className="flex flex-wrap gap-2.5">
-          <button type="button" className="btn-outline h-10 text-[13px]">Importar CSV</button>
-          <button type="button" className="btn-primary h-10 text-[13px]">+ Nuevo producto</button>
+          <PendingAction detail="Cargará productos desde una planilla.">Importar CSV</PendingAction>
+          <PendingAction variant="primary" detail="Creará un producto en el catálogo.">+ Nuevo producto</PendingAction>
         </div>
       </div>
 
@@ -78,7 +79,7 @@ export default function AdminProducts() {
                     </td>
                     <td className={clsx("px-3.5 py-2.5 font-bold", p.stock === 0 ? "text-danger" : low ? "text-warn" : "")}>{p.stock}<span className="ml-1 font-normal text-muted">/ mín. {p.stockMin}</span></td>
                     <td className="px-3.5 py-2.5"><span className={clsx("rounded-full px-2.5 py-1 text-xs font-semibold", p.stock === 0 ? "bg-danger-soft text-danger" : low ? "bg-warn-soft text-warn" : "bg-ok-soft text-ok")}>{p.stock === 0 ? "Sin stock" : low ? "Stock crítico" : "Publicado"}</span></td>
-                    <td className="px-3.5 py-2.5"><button type="button" className="cursor-pointer font-semibold text-brand-deep">Editar</button></td>
+                    <td className="px-3.5 py-2.5"><PendingAction variant="link" detail="Editará la ficha del producto.">Editar</PendingAction></td>
                   </tr>
                 );
               })}

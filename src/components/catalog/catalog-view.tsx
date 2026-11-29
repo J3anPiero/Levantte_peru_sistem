@@ -7,6 +7,7 @@ import { partTypeBySlug } from "@/lib/parts-index";
 import { buildQuery, parseCatalogParams, withoutValue, type SearchParams } from "@/lib/catalog-params";
 import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import { ProductCard } from "@/components/product/product-card";
+import { ProductRow } from "@/components/product/product-row";
 import { Reveal } from "@/components/ui/reveal";
 import { VehicleSelector } from "@/components/home/vehicle-selector";
 import { AutoSubmitForm } from "./auto-submit-form";
@@ -96,7 +97,10 @@ export function CatalogView({ sp, categorySlug }: Props) {
   if (query.q) chips.push({ label: `“${query.q}”`, href: basePath + buildQuery(sp, { q: null, pagina: null }) });
 
   const pageHref = (n: number) => basePath + buildQuery(sp, { pagina: n === 1 ? null : String(n) });
-  const hidden = ["q", "vmarca", "vmodelo", "vanio", "orden"].filter((k) => sp[k]);
+  // "vista" viaja escondida en el formulario de filtros: sin esto, tocar un
+  // filtro en vista de lista te devolvía a la cuadrícula.
+  const hidden = ["q", "vmarca", "vmodelo", "vanio", "orden", "vista"].filter((k) => sp[k]);
+  const lista = (Array.isArray(sp.vista) ? sp.vista[0] : sp.vista) === "lista";
 
   return (
     <div className="container-x flex flex-col gap-5 py-5 pb-12">
@@ -201,9 +205,26 @@ export function CatalogView({ sp, categorySlug }: Props) {
             </span>
             <span className="flex-1" />
             <SortSelect value={query.sort ?? "popular"} />
+            {/* Eran dos botones pintados: siempre marcaban cuadrícula y no
+                cambiaban nada. Ahora la vista vive en la URL, así que se puede
+                enlazar, compartir y volver atrás, y los filtros la conservan. */}
             <div className="hidden overflow-hidden rounded-[10px] border-[1.5px] border-line-2 sm:flex">
-              <button type="button" aria-label="Vista en cuadrícula" aria-pressed="true" className="flex size-10 items-center justify-center bg-ink text-white"><LayoutGrid className="size-[18px]" /></button>
-              <button type="button" aria-label="Vista en lista" aria-pressed="false" className="flex size-10 cursor-pointer items-center justify-center bg-white text-muted"><List className="size-[18px]" /></button>
+              <Link
+                href={basePath + buildQuery(sp, { vista: null })}
+                aria-label="Vista en cuadrícula"
+                aria-current={lista ? undefined : true}
+                className={clsx("flex size-10 items-center justify-center no-underline transition-colors", lista ? "bg-white text-muted hover:text-ink" : "bg-ink text-white")}
+              >
+                <LayoutGrid className="size-[18px]" />
+              </Link>
+              <Link
+                href={basePath + buildQuery(sp, { vista: "lista" })}
+                aria-label="Vista en lista"
+                aria-current={lista ? true : undefined}
+                className={clsx("flex size-10 items-center justify-center no-underline transition-colors", lista ? "bg-ink text-white" : "bg-white text-muted hover:text-ink")}
+              >
+                <List className="size-[18px]" />
+              </Link>
             </div>
           </div>
 
@@ -227,10 +248,10 @@ export function CatalogView({ sp, categorySlug }: Props) {
               <Link href={basePath} className="btn-outline mt-2">Limpiar filtros</Link>
             </div>
           ) : (
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            <div className={clsx(lista ? "flex flex-col gap-3" : "grid gap-4 sm:grid-cols-2 xl:grid-cols-3")}>
               {result.items.map((p, i) => (
-                <Reveal key={p.id} delay={i * 70} className="h-full">
-                  <ProductCard product={p} vehicle={vehicle} />
+                <Reveal key={p.id} delay={i * 70} className={lista ? undefined : "h-full"}>
+                  {lista ? <ProductRow product={p} vehicle={vehicle} /> : <ProductCard product={p} vehicle={vehicle} />}
                 </Reveal>
               ))}
             </div>

@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { orders, orderStatusLabel } from "@/data/orders";
 import { formatDateTime, formatPrice } from "@/lib/format";
 import { StatusPill } from "@/components/admin/status-pill";
+import { ExportCsvButton } from "@/components/admin/export-csv-button";
+import { PendingAction } from "@/components/admin/pending-action";
 import type { OrderStatus } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Pedidos" };
@@ -13,7 +15,21 @@ export default function AdminOrders() {
     <>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div><h1 className="text-2xl font-bold sm:text-[26px]">Pedidos</h1><p className="mt-1 text-sm text-muted">{orders.length} pedidos · {orders.filter((o) => o.status === "por_validar").length} con pago por validar</p></div>
-        <button type="button" className="btn-outline h-10 text-[13px]">Exportar</button>
+        <ExportCsvButton
+          filename="pedidos"
+          label="Exportar CSV"
+          headers={["Pedido", "Fecha", "Cliente", "Items", "Comprobante", "Pago", "Total", "Estado"]}
+          rows={orders.map((o) => [
+            o.number,
+            formatDateTime(o.date),
+            o.customer,
+            o.items.reduce((s, i) => s + i.qty, 0),
+            o.invoiceType,
+            o.paymentMethod,
+            o.total,
+            orderStatusLabel[o.status],
+          ])}
+        />
       </div>
       <div className="flex flex-wrap gap-2">
         <span className="chip bg-ink text-white">Todos ({orders.length})</span>
@@ -36,7 +52,7 @@ export default function AdminOrders() {
                   <td className="px-3.5 py-3">{o.paymentMethod}</td>
                   <td className="px-3.5 py-3 font-semibold">{formatPrice(o.total)}</td>
                   <td className="px-3.5 py-3"><StatusPill status={o.status} /></td>
-                  <td className="px-3.5 py-3"><button type="button" className="cursor-pointer font-semibold text-brand-deep">Ver detalle</button></td>
+                  <td className="px-3.5 py-3"><PendingAction variant="link" detail="Abrirá la ficha del pedido.">Ver detalle</PendingAction></td>
                 </tr>
               ))}
             </tbody>

@@ -66,7 +66,7 @@ export default function FavoritesPage() {
               className="btn-primary h-10"
             >
               <ShoppingCart className="size-4" />
-              Agregar los {disponibles.length} con stock
+              {disponibles.length === 1 ? "Agregar el que tiene stock" : `Agregar los ${disponibles.length} con stock`}
             </button>
           )}
           <button type="button" onClick={clear} className="btn-outline h-10">

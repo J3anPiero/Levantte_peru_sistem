@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { Bell, Menu, Search, X } from "lucide-react";
+
+const PENDIENTE = "Se activa al conectar el panel con la API (fase 2).";
 import { Logo } from "@/components/ui/logo";
 import { AdminNav } from "./admin-nav";
 
@@ -40,15 +42,31 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           <button type="button" aria-label="Abrir menú" onClick={() => setOpen(true)} className="flex size-10 cursor-pointer items-center justify-center rounded-[10px] border border-line transition-colors hover:border-brand lg:hidden">
             <Menu className="size-5" />
           </button>
-          <form className="flex h-[42px] min-w-0 flex-[1_1_280px] items-center gap-2.5 rounded-[10px] border border-line bg-mist px-3.5 transition-colors focus-within:border-brand">
+          {/* El buscador y la campana se quedan a la vista para que se sepa
+              dónde van, pero deshabilitados y diciendo por qué: antes se podía
+              escribir y pulsar sin que pasara nada, y eso se lee como un panel
+              roto en vez de como un panel a medio construir. */}
+          <form className="flex h-[42px] min-w-0 flex-[1_1_280px] items-center gap-2.5 rounded-[10px] border border-line bg-mist px-3.5 opacity-60" title={PENDIENTE}>
             <Search className="size-[18px] shrink-0 text-muted" />
             <label htmlFor="admin-q" className="sr-only">Buscar</label>
-            <input id="admin-q" type="search" placeholder="Buscar pedido, producto, código o cliente" className="min-w-0 flex-1 border-0 bg-transparent text-sm focus:outline-none" />
+            <input
+              id="admin-q"
+              type="search"
+              disabled
+              placeholder="Buscar pedido, producto, código o cliente"
+              className="min-w-0 flex-1 cursor-not-allowed border-0 bg-transparent text-sm focus:outline-none"
+            />
           </form>
           <span className="rounded-full bg-warn-soft px-2.5 py-1.5 text-xs font-semibold text-warn">Datos de demostración</span>
-          <button type="button" aria-label="Notificaciones" className="relative flex size-[42px] cursor-pointer items-center justify-center rounded-[10px] border border-line bg-white transition-colors hover:border-brand">
+          <button
+            type="button"
+            aria-label="Notificaciones"
+            disabled
+            aria-disabled="true"
+            title={PENDIENTE}
+            className="relative flex size-[42px] cursor-not-allowed items-center justify-center rounded-[10px] border border-line bg-white opacity-60"
+          >
             <Bell className="size-[18px]" />
-            <span className="absolute top-2 right-2 size-2 animate-pulse rounded-full bg-brand" />
           </button>
           <div className="flex items-center gap-2.5">
             <span className="flex size-[38px] items-center justify-center rounded-full bg-black text-[13px] font-bold text-white">AD</span>

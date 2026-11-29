@@ -6,6 +6,7 @@ import { products } from "@/data/products";
 import { productBrand } from "@/lib/catalog";
 import { formatDate, formatPrice } from "@/lib/format";
 import { StatusPill } from "@/components/admin/status-pill";
+import { ExportCsvButton } from "@/components/admin/export-csv-button";
 
 export default function AdminDashboard() {
   const today = dailySales[dailySales.length - 1];
@@ -28,7 +29,12 @@ export default function AdminDashboard() {
         <div className="flex flex-wrap gap-2.5">
           <label htmlFor="rango" className="sr-only">Rango de fechas</label>
           <select id="rango" className="input h-10 w-auto text-[13px] font-semibold"><option>Últimos 14 días</option><option>Hoy</option><option>Este mes</option></select>
-          <button type="button" className="btn-outline h-10 text-[13px]">Exportar reporte</button>
+          <ExportCsvButton
+            filename="ventas-diarias"
+            label="Exportar reporte"
+            headers={["Día", "Fecha", "Ventas (S/)", "Pedidos"]}
+            rows={dailySales.map((d) => [d.day, d.label, d.total, d.orders])}
+          />
           <Link href="/admin/productos" className="btn-primary h-10 text-[13px]">+ Nuevo producto</Link>
         </div>
       </div>
@@ -46,17 +52,31 @@ export default function AdminDashboard() {
             <div><h2 className="text-base font-bold">Ventas diarias · últimos 14 días</h2><p className="mt-1 text-[13px] text-muted">Total {formatPrice(total14)} · Soles, IGV incluido</p></div>
             <Link href="/admin/ventas" className="text-[13px] font-semibold no-underline">Ver tabla</Link>
           </div>
+          {/* Las barras eran botones: se podían enfocar y pulsar, y al pulsarlas
+              no ocurría nada, que para un lector de pantalla es un botón roto.
+              Ahora el dibujo es decorativo y la misma serie va debajo como
+              lista para lectores de pantalla, que es lo que de verdad se
+              necesita leer. El tooltip sigue para quien usa el ratón. */}
           <div className="flex h-[200px] items-end gap-0.5 border-b border-line pt-8">
             {dailySales.map((d) => (
               <div key={d.label} className="group relative flex h-full flex-1 flex-col items-center justify-end gap-1.5">
-                <div className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1 hidden -translate-x-1/2 rounded-lg bg-ink px-2.5 py-1.5 text-xs leading-snug whitespace-nowrap text-white group-hover:block group-focus-within:block">
+                <div className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1 hidden -translate-x-1/2 rounded-lg bg-ink px-2.5 py-1.5 text-xs leading-snug whitespace-nowrap text-white group-hover:block">
                   <strong>{d.label}</strong><br />{formatPrice(d.total)} · {d.orders} pedidos
                 </div>
-                <button type="button" aria-label={`${d.label}: ${formatPrice(d.total)}, ${d.orders} pedidos`} className={clsx("w-full max-w-7 cursor-pointer rounded-t-[4px]", d === peak ? "bg-brand-deep" : "bg-ink hover:bg-steel-2")} style={{ height: `${(d.total / max) * 100}%` }} />
+                <div
+                  aria-hidden="true"
+                  className={clsx("w-full max-w-7 rounded-t-[4px]", d === peak ? "bg-brand-deep" : "bg-ink transition-colors group-hover:bg-steel-2")}
+                  style={{ height: `${(d.total / max) * 100}%` }}
+                />
                 <span className="text-[11px] text-muted">{d.day}</span>
               </div>
             ))}
           </div>
+          <ul className="sr-only">
+            {dailySales.map((d) => (
+              <li key={d.label}>{d.label}: {formatPrice(d.total)}, {d.orders} pedidos</li>
+            ))}
+          </ul>
           <div className="flex justify-between text-[11px] text-muted"><span>Días de octubre y noviembre</span><span>Pasa el cursor sobre una barra para ver el detalle</span></div>
         </section>
 
