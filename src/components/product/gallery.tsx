@@ -26,7 +26,14 @@ export function Gallery({ product }: { product: Product }) {
             aria-label={v}
             aria-pressed={active === i}
             onClick={() => setActive(i)}
-            className={clsx("flex size-[72px] cursor-pointer items-center justify-center rounded-[10px] border-2 bg-mist sm:size-[84px]", active === i ? "border-brand" : "border-line hover:border-line-2")}
+            /* En fila (celular) las miniaturas se reparten el ancho disponible:
+               a 72 px fijos, cuatro más sus separaciones median 318 px y se
+               salían de una pantalla de 320. En columna (sm en adelante)
+               vuelven a su tamaño fijo. */
+            className={clsx(
+              "flex aspect-square min-w-0 flex-1 cursor-pointer items-center justify-center rounded-[10px] border-2 bg-mist sm:size-[84px] sm:flex-none",
+              active === i ? "border-brand" : "border-line hover:border-line-2",
+            )}
           >
             <PartIllustration kind={product.kind} size={48} className={clsx(i === 1 && "rotate-90", i === 2 && "scale-75", i === 3 && "opacity-50")} />
           </button>

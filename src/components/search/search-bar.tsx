@@ -165,7 +165,14 @@ export function SearchBar({ initialQuery = "", className }: { initialQuery?: str
   }, [listening, stop, submit]);
 
   return (
-    <div className={clsx("relative flex flex-col", className)}>
+    /*
+     * `min-w-0` no es decorativo: sin él, el ancho mínimo automático del
+     * contenedor es el del formulario entero —el ancho natural del input más
+     * el micrófono y el botón—, y como un flex item no se encoge por debajo de
+     * su mínimo automático, la cabecera se salía 13 px a 320 px de pantalla.
+     * Solo pasaba después de hidratar, que es cuando aparece el micrófono.
+     */
+    <div className={clsx("relative flex min-w-0 flex-col", className)}>
       <form
         role="search"
         onSubmit={(e) => {

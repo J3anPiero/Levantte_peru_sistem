@@ -28,12 +28,48 @@ function FilterBlock({ title, children, dark }: { title: string; children: React
 
 function Check({ name, value, label, count, checked }: { name: string; value: string; label: string; count?: number; checked: boolean }) {
   return (
-    <label className="flex min-h-7 cursor-pointer items-center gap-2.5 text-sm">
+    /* La fila entera es el área táctil, no la casilla de 18 px. En el celular
+       se le da altura de pulgar; en escritorio, donde se apunta con el ratón,
+       vuelve a la lista compacta. */
+    <label className="flex min-h-9 cursor-pointer items-center gap-2.5 text-sm lg:min-h-7">
       <input type="checkbox" name={name} value={value} defaultChecked={checked} className="size-[18px] accent-brand-deep" />
       {label}
       {count !== undefined && <span className="ml-auto text-xs text-muted">{count}</span>}
     </label>
   );
+}
+
+/*
+ * Las casillas que se muestran en la paginación.
+ *
+ * Antes se pintaban todas: con 197 productos de nueve en nueve son 22 números
+ * seguidos, que en el celular se salían 700 px de la pantalla y en el
+ * escritorio formaban una fila que nadie lee. Ahora se muestra una ventana
+ * —la primera, la última, la actual y sus vecinas— y "…" en los saltos, con
+ * un máximo de siete casillas.
+ *
+ * Cerca de un extremo la ventana se corre hacia el centro en vez de encogerse,
+ * para que el número de casillas no baile al cambiar de página.
+ */
+export function pageWindow(current: number, total: number): (number | "…")[] {
+  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
+
+  let start = Math.max(2, current - 1);
+  let end = Math.min(total - 1, current + 1);
+  if (current <= 3) {
+    start = 2;
+    end = 4;
+  } else if (current >= total - 2) {
+    start = total - 3;
+    end = total - 1;
+  }
+
+  const out: (number | "…")[] = [1];
+  if (start > 2) out.push("…");
+  for (let n = start; n <= end; n++) out.push(n);
+  if (end < total - 1) out.push("…");
+  out.push(total);
+  return out;
 }
 
 export function CatalogView({ sp, categorySlug }: Props) {
@@ -205,13 +241,19 @@ export function CatalogView({ sp, categorySlug }: Props) {
               <span className="text-[13px] text-muted">
                 Mostrando {(result.page - 1) * 9 + 1}–{Math.min(result.page * 9, result.total)} de {result.total} productos
               </span>
-              <div className="flex gap-1.5">
+              <div className="flex flex-wrap justify-end gap-1.5">
                 {result.page > 1 && <Link href={pageHref(result.page - 1)} aria-label="Página anterior" className="btn-outline h-10 min-w-10 px-2">‹</Link>}
-                {Array.from({ length: result.pages }, (_, i) => i + 1).map((n) => (
-                  <Link key={n} href={pageHref(n)} aria-current={n === result.page ? "page" : undefined} className={clsx("btn h-10 min-w-10 px-2", n === result.page ? "bg-ink text-white" : "border-[1.5px] border-line-2 bg-white text-ink")}>
-                    {n}
-                  </Link>
-                ))}
+                {pageWindow(result.page, result.pages).map((n, i) =>
+                  n === "…" ? (
+                    <span key={`hueco-${i}`} aria-hidden="true" className="flex h-10 items-end px-1 text-muted">
+                      …
+                    </span>
+                  ) : (
+                    <Link key={n} href={pageHref(n)} aria-current={n === result.page ? "page" : undefined} className={clsx("btn h-10 min-w-10 px-2", n === result.page ? "bg-ink text-white" : "border-[1.5px] border-line-2 bg-white text-ink")}>
+                      {n}
+                    </Link>
+                  ),
+                )}
                 {result.page < result.pages && <Link href={pageHref(result.page + 1)} aria-label="Página siguiente" className="btn-outline h-10 min-w-10 px-2">›</Link>}
               </div>
             </nav>

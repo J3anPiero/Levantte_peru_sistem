@@ -125,7 +125,16 @@ export default function CartPage() {
                 <span>
                   Cupón <strong>{cart.coupon.code}</strong>: {cart.coupon.description}
                 </span>
-                <button type="button" aria-label="Quitar cupón" onClick={cart.removeCoupon} className="ml-auto cursor-pointer text-ok">
+                {/* El área táctil es la del botón, no la del icono: a 16 × 16 px
+                    el aspa era imposible de acertar con el pulgar. El icono
+                    sigue midiendo 16; lo que crece es el blanco alrededor, con
+                    un margen negativo para que no empuje la fila. */}
+                <button
+                  type="button"
+                  aria-label="Quitar cupón"
+                  onClick={cart.removeCoupon}
+                  className="-my-2 -mr-1.5 ml-auto flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-md text-ok transition-colors hover:bg-ok/10"
+                >
                   <X className="size-4" />
                 </button>
               </div>

@@ -200,7 +200,7 @@ export default function CheckoutPage() {
               <Field id="telefono" label="Celular"><input id="telefono" type="tel" autoComplete="tel" value={form.telefono} onChange={(e) => set("telefono", e.target.value)} className={inputCls("telefono")} placeholder="9•• ••• •••" />{err("telefono")}</Field>
             </div>
             <Field id="email" label="Correo electrónico"><input id="email" type="email" autoComplete="email" value={form.email} onChange={(e) => set("email", e.target.value)} className={inputCls("email")} placeholder="Para enviarte la confirmación y el comprobante" />{err("email")}</Field>
-            <label className="flex items-center gap-2.5 text-[13px] text-muted"><input type="checkbox" checked={form.crearCuenta} onChange={(e) => set("crearCuenta", e.target.checked)} className="size-[18px] accent-brand-deep" />Crear una cuenta para seguir mis pedidos y comprar más rápido</label>
+            <label className="flex min-h-9 items-center gap-2.5 text-[13px] text-muted"><input type="checkbox" checked={form.crearCuenta} onChange={(e) => set("crearCuenta", e.target.checked)} className="size-[18px] accent-brand-deep" />Crear una cuenta para seguir mis pedidos y comprar más rápido</label>
           </Section>
 
           <Section n={2} title="Comprobante de pago">
@@ -249,7 +249,7 @@ export default function CheckoutPage() {
                 <Field id="direccion" label="Dirección"><input id="direccion" autoComplete="street-address" value={form.direccion} onChange={(e) => set("direccion", e.target.value)} className={inputCls("direccion")} placeholder="Calle, número, urbanización" />{err("direccion")}</Field>
                 <Field id="referencia" label="Referencia"><input id="referencia" value={form.referencia} onChange={(e) => set("referencia", e.target.value)} className="input" placeholder="Ej. frente al parque, portón negro" /></Field>
               </div>
-              <label className="flex items-center gap-2.5 text-[13px] text-muted"><input type="checkbox" checked={form.guardarDireccion} onChange={(e) => set("guardarDireccion", e.target.checked)} className="size-[18px] accent-brand-deep" />Guardar esta dirección para próximas compras</label>
+              <label className="flex min-h-9 items-center gap-2.5 text-[13px] text-muted"><input type="checkbox" checked={form.guardarDireccion} onChange={(e) => set("guardarDireccion", e.target.checked)} className="size-[18px] accent-brand-deep" />Guardar esta dirección para próximas compras</label>
             </Section>
           )}
 
