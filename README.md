@@ -1,7 +1,6 @@
 # GAUDI · Tienda virtual de repuestos
 
-Frontend de la plataforma e-commerce de GAUDI, construido a partir de la propuesta de diseño
-(lienzo original: https://claude.ai/artifact/Qd4sXxghAQP5cwHHHCvpg4).
+Frontend de la plataforma e-commerce de GAUDI, construido a partir de la propuesta de diseño.
 
 ## Stack
 
