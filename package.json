@@ -10,7 +10,9 @@
     "typecheck": "tsc --noEmit",
     "precios": "node scripts/cargar-precios.mjs",
     "datos:vehiculos": "node scripts/generar-datos-vehiculos.mjs",
-    "datos:productos": "node scripts/generar-productos.mjs"
+    "datos:productos": "node scripts/generar-productos.mjs",
+    "maqueta:facturacion": "node maqueta/facturacion/armar.mjs",
+    "maqueta:facturacion:prueba": "node maqueta/facturacion/prueba-dictado.mjs"
   },
   "dependencies": {
     "clsx": "^2.1.1",

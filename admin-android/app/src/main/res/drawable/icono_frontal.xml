@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Anillo de frenado -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,22 a32,32 0 1,0 0,64 a32,32 0 1,0 0,-64 Z M54,30 a24,24 0 1,1 0,48 a24,24 0 1,1 0,-48 Z" />
+
+    <!-- Cubo -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,41 a13,13 0 1,0 0,26 a13,13 0 1,0 0,-26 Z" />
+
+    <!-- Perforaciones del anillo -->
+    <path
+        android:fillColor="#E10600"
+        android:pathData="M54,25.5 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0 Z" />
+    <path
+        android:fillColor="#E10600"
+        android:pathData="M78.7,39.75 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0 Z" />
+    <path
+        android:fillColor="#E10600"
+        android:pathData="M78.7,68.25 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0 Z" />
+    <path
+        android:fillColor="#E10600"
+        android:pathData="M54,82.5 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0 Z" />
+    <path
+        android:fillColor="#E10600"
+        android:pathData="M29.3,68.25 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0 Z" />
+    <path
+        android:fillColor="#E10600"
+        android:pathData="M29.3,39.75 m-3,0 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0 Z" />
+
+    <!-- Centro -->
+    <path
+        android:fillColor="#E10600"
+        android:pathData="M54,49 a5,5 0 1,0 0,10 a5,5 0 1,0 0,-10 Z" />
+</vector>

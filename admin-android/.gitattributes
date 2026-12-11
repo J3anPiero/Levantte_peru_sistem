@@ -1,0 +1,9 @@
+# gradlew es un script de shell: con finales de linea CRLF no arranca en
+# macOS ni en Linux, y Windows lo escribe asi por defecto.
+gradlew text eol=lf
+*.kt    text
+*.kts   text
+*.pro   text
+*.toml  text
+gradle-wrapper.jar binary
+*.png   binary
