@@ -30,8 +30,19 @@ contra Postgres, más los ajustes de la app:
 
 ## Cómo compilarla
 
-Hace falta el SDK de Android y un JDK 17 o 21. El JDK que trae la máquina
-(Java 26) no sirve: Gradle 8.9 y el plugin de Android 8.7 no lo admiten.
+Hace falta el SDK de Android y un JDK 17 o 21. Un JDK más nuevo no sirve:
+Gradle 8.14 y el plugin de Android 8.7 no admiten Java 25 ni 26.
+
+`local.properties` no se versiona —cada equipo tiene sus rutas—, así que en una
+máquina nueva hay que crearlo antes del primer build, o Gradle corta con «SDK
+location not found» sin decir qué falta:
+
+```
+sdk.dir=C:/ruta/al/Android/Sdk
+org.gradle.java.home=C:/ruta/al/jdk-21
+```
+
+La segunda línea sobra si el `java` del sistema ya es un 17 o un 21. Después:
 
 ```
 cd admin-android
