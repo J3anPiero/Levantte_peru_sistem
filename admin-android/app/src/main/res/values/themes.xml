@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      Tema puente: Compose pinta todo, pero la ventana existe antes del primer
+      frame de Compose. Sin esto, el arranque enseña el fondo blanco o negro
+      del tema por defecto y luego salta al de la app.
+    -->
+    <style name="Theme.GaudiAdmin" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">#09090B</item>
+        <item name="android:navigationBarColor">#FFFFFF</item>
+        <item name="android:windowBackground">#FAFAFA</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+</resources>
