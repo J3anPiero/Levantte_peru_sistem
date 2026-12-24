@@ -3,12 +3,21 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import clsx from "clsx";
-import { AlertTriangle, Car, Check, Info, Loader2, Search, Wrench } from "lucide-react";
-import { lookupPlate, samplePlates } from "@/data/plates";
-import { explainVin, formatPlate, isValidPlate, type VehicleRecord } from "@/lib/plate";
-import { teardown, teardownTotals, type ZoneResult } from "@/lib/teardown";
+import { AlertTriangle, Car, Check, ExternalLink, Info, Loader2, Search, Wrench } from "lucide-react";
+import { samplePlates } from "@/data/plates";
+import {
+  formatPlate,
+  isValidPlate,
+  normalizePlate,
+  SUNARP_URL,
+  type PlateLookupPublic,
+  type PlateSource,
+  type VehiclePublic,
+} from "@/lib/plate";
+import { teardownTotals, type ZoneResult } from "@/lib/teardown";
 import { ProductCard } from "@/components/product/product-card";
 import { CarDiagram } from "./car-diagram";
+import { SunarpBridge } from "./sunarp-bridge";
 import { VehicleArt } from "./vehicle-art";
 
 type Status = "idle" | "loading" | "found" | "notfound";
@@ -18,52 +27,63 @@ function plural(n: number, one: string, many: string) {
   return `${n} ${n === 1 ? one : many}`;
 }
 
-const vinLegend = [
-  { key: "wmi", label: "Fabricante", detail: "Identifica al constructor y el país (posiciones 1 a 3)." },
-  { key: "vds", label: "Descriptor", detail: "Modelo, carrocería y motor (posiciones 4 a 8)." },
-  { key: "check", label: "Verificador", detail: "Dígito calculado que valida el resto del número." },
-  { key: "yearCode", label: "Año modelo", detail: "Código del año de fabricación." },
-  { key: "plant", label: "Planta", detail: "Fábrica donde se ensambló." },
-  { key: "serial", label: "Serie", detail: "Número correlativo de la unidad." },
-] as const;
+/*
+ * Aquí vivía `VinBreakdown`, que pintaba los diecisiete caracteres del VIN
+ * partidos en sus seis tramos y explicados uno a uno. Se quitó entero.
+ *
+ * El VIN identifica al vehículo y, a través del padrón, a su dueño. Enseñarlo
+ * completo en una página pública lo deja al alcance de cualquiera que escriba
+ * una placa —la del vecino, la del auto de al lado en el semáforo—, y en
+ * manos de la competencia convierte este buscador en un servicio de consulta
+ * vehicular gratis que cualquiera puede recorrer.
+ *
+ * Ahora el servidor manda solo los cuatro últimos caracteres y el número
+ * completo no sale de él. Ver `sinVin` en src/lib/plate-provider.ts.
+ */
 
-function VinBreakdown({ vin }: { vin: string }) {
-  const parts = explainVin(vin);
-  const colors: Record<string, string> = {
-    wmi: "text-brand",
-    vds: "text-white",
-    check: "text-ok",
-    yearCode: "text-brand",
-    plant: "text-white",
-    serial: "text-muted-2",
-  };
+/** Trece puntos y los cuatro caracteres que sí se enseñan. */
+function VinParcial({ ultimos }: { ultimos: string }) {
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-x-1 font-display text-lg font-bold tracking-[0.18em] sm:text-2xl">
-        {vinLegend.map(({ key }) => (
-          <span key={key} className={colors[key]}>
-            {parts[key]}
-          </span>
-        ))}
-      </div>
-      <dl className="m-0 grid grid-cols-2 gap-x-4 gap-y-2 text-[11px] sm:grid-cols-3">
-        {vinLegend.map(({ key, label, detail }) => (
-          <div key={key} className="flex flex-col">
-            <dt className={clsx("font-bold tracking-[0.06em] uppercase", colors[key])}>
-              {parts[key]} · {label}
-            </dt>
-            <dd className="m-0 leading-snug text-muted-2">{detail}</dd>
-          </div>
-        ))}
-      </dl>
+      <p className="m-0 flex flex-wrap items-center gap-x-2.5 font-display text-lg font-bold tracking-[0.18em] sm:text-2xl">
+        {/* Los puntos son decorativos: a un lector de pantalla se le dice el
+            número en palabras, no se le deletrean trece viñetas. */}
+        <span aria-hidden="true" className="text-muted-2">
+          •••••••••••••
+        </span>
+        <span aria-hidden="true" className="text-white">
+          {ultimos}
+        </span>
+        <span className="sr-only">Número de serie terminado en {ultimos.split("").join(" ")}</span>
+      </p>
+      <p className="m-0 text-[13px] leading-relaxed text-muted-2">
+        Mostramos solo los cuatro últimos caracteres. Compruébalos contra tu tarjeta de propiedad para confirmar que
+        es tu unidad; si necesitas el número completo para un trámite, un asesor te lo da por WhatsApp.
+      </p>
     </div>
   );
+}
+
+/*
+ * El despiece lo calcula el servidor contra la base. Antes se cruzaba aquí, en
+ * el navegador, con el catálogo entero metido en el paquete: 197 productos que
+ * se descargaba todo el que abría la página aunque no buscara ninguna placa.
+ */
+async function pedirDespiece(v: Pick<VehiclePublic, "make" | "model" | "year">): Promise<ZoneResult[]> {
+  const q = new URLSearchParams({ marca: v.make, modelo: v.model, anio: String(v.year) });
+  try {
+    const res = await fetch(`/api/despiece?${q}`);
+    return res.ok ? ((await res.json()) as ZoneResult[]) : [];
+  } catch {
+    return [];
+  }
 }
 
 export function PlateLookup({ initialPlate = "" }: { initialPlate?: string }) {
   const [plate, setPlate] = useState(formatPlate(initialPlate));
   const [status, setStatus] = useState<Status>("idle");
-  const [vehicle, setVehicle] = useState<VehicleRecord | null>(null);
+  const [vehicle, setVehicle] = useState<VehiclePublic | null>(null);
+  const [source, setSource] = useState<PlateSource>("padron");
   const [result, setResult] = useState<ZoneResult[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -78,15 +98,45 @@ export function PlateLookup({ initialPlate = "" }: { initialPlate?: string }) {
     setError("");
     setStatus("loading");
     setSelected(null);
-    const found = await lookupPlate(value);
-    if (!found) {
+
+    /*
+     * La consulta va contra nuestra propia ruta, no contra el proveedor: ahí
+     * vive el token, la caché compartida y el límite por IP. Ver
+     * `src/lib/plate-provider.ts`.
+     */
+    let data: PlateLookupPublic;
+    try {
+      const response = await fetch(`/api/placa/${normalizePlate(value)}`);
+      data = (await response.json()) as PlateLookupPublic;
+    } catch {
+      data = { status: "error", message: "No hay conexión con el servicio de consulta.", source: "padron" };
+    }
+
+    if (data.status !== "found") {
+      // Un fallo del servicio y una placa que no existe terminan en la misma
+      // pantalla a propósito: en ambos casos lo útil que podemos ofrecer es la
+      // consulta oficial, no una disculpa.
+      if (data.status === "error") setError(data.message);
       setVehicle(null);
       setResult([]);
+      setSource(data.source);
       setStatus("notfound");
       return;
     }
-    setVehicle(found);
-    setResult(teardown(found));
+
+    setVehicle(data.vehicle);
+    setSource(data.source);
+    setResult(await pedirDespiece(data.vehicle));
+    setStatus("found");
+  }, []);
+
+  /** Vehículo escrito a mano tras consultarlo en SUNARP. */
+  const useManual = useCallback(async (manual: VehiclePublic) => {
+    setVehicle(manual);
+    setSource("manual");
+    setSelected(null);
+    setError("");
+    setResult(await pedirDespiece(manual));
     setStatus("found");
   }, []);
 
@@ -115,7 +165,7 @@ export function PlateLookup({ initialPlate = "" }: { initialPlate?: string }) {
               Escribe tu placa y te mostramos qué piezas tenemos
             </h1>
             <p className="m-0 max-w-[640px] text-[15px] leading-relaxed text-muted-2">
-              Obtenemos el VIN del vehículo, lo despiezamos por sistemas y te decimos exactamente qué repuestos de ese
+              Identificamos tu vehículo, lo despiezamos por sistemas y te decimos exactamente qué repuestos de ese
               auto hay en stock ahora mismo.
             </p>
           </div>
@@ -194,13 +244,17 @@ export function PlateLookup({ initialPlate = "" }: { initialPlate?: string }) {
       </section>
 
       {status === "notfound" && (
-        <div className="card flex flex-col items-center gap-3 px-6 py-14 text-center">
-          <Car className="size-10 text-muted" strokeWidth={1.5} />
-          <h2 className="text-xl font-bold">No encontramos esa placa</h2>
-          <p className="m-0 max-w-[460px] text-sm text-muted">
-            El padrón de prueba solo tiene las placas sugeridas arriba. Con el servicio oficial conectado, aquí
-            aparecería cualquier vehículo registrado.
-          </p>
+        <div className="flex flex-col gap-5">
+          <div className="card flex flex-col items-center gap-3 px-6 py-12 text-center">
+            <Car className="size-10 text-muted" strokeWidth={1.5} />
+            <h2 className="text-xl font-bold">No tenemos esa placa en nuestro padrón</h2>
+            <p className="m-0 max-w-[480px] text-sm leading-relaxed text-muted">
+              {source === "padron"
+                ? "El padrón de este buscador es de demostración: solo responde a las placas sugeridas arriba. Pero puedes consultar la tuya en SUNARP y traer el resultado."
+                : "El servicio de consulta no devolvió ningún vehículo con esa placa. Puedes comprobarla en SUNARP y traer el resultado."}
+            </p>
+          </div>
+          <SunarpBridge plate={plate} onVehicle={useManual} />
         </div>
       )}
 
@@ -236,34 +290,71 @@ export function PlateLookup({ initialPlate = "" }: { initialPlate?: string }) {
                   />
                 </div>
                 <figcaption className="m-0 text-[11px] leading-relaxed text-muted">
-                  Ilustración referencial: reproduce la carrocería ({vehicle.bodyType.toLowerCase()}) y el color
-                  registrado ({vehicle.color.toLowerCase()}). No es una fotografía de la unidad.
+                  {(() => {
+                    // El pie nombra solo lo que el dibujo sí reproduce. Un
+                    // vehículo traído de SUNARP puede llegar sin carrocería ni
+                    // color, y "el color registrado (sin color registrado)" no
+                    // es una frase que deba leer nadie.
+                    const rasgos = [
+                      vehicle.bodyType && `la carrocería (${vehicle.bodyType.toLowerCase()})`,
+                      vehicle.color && `el color registrado (${vehicle.color.toLowerCase()})`,
+                    ].filter(Boolean);
+                    return rasgos.length
+                      ? `Ilustración referencial: reproduce ${rasgos.join(" y ")}. No es una fotografía de la unidad.`
+                      : "Ilustración genérica: no se informó la carrocería ni el color, así que el dibujo no representa a esta unidad.";
+                  })()}
                 </figcaption>
               </figure>
 
               <h2 className="text-2xl font-bold tracking-tight">
                 {vehicle.make} {vehicle.model} {vehicle.year}
               </h2>
+              {/* Un vehículo traído de SUNARP llega sin combustible ni
+                  transmisión, porque la consulta oficial no los informa. Se
+                  omiten las filas vacías en vez de escribir "—": una ficha con
+                  tres guiones parece rota, y una con seis datos de seis que
+                  hay, no. */}
               <dl className="m-0 grid grid-cols-2 gap-4 text-sm sm:grid-cols-3">
-                {[
+                {([
                   ["Motor", vehicle.engine],
                   ["Combustible", vehicle.fuel],
                   ["Transmisión", vehicle.transmission],
                   ["Carrocería", vehicle.bodyType],
                   ["Color", vehicle.color],
                   ["Año modelo", String(vehicle.year)],
-                ].map(([k, v]) => (
+                ] as const).filter(([, v]) => Boolean(v)).map(([k, v]) => (
                   <div key={k} className="flex flex-col gap-0.5">
                     <dt className="text-[11px] font-semibold tracking-[0.06em] text-muted uppercase">{k}</dt>
                     <dd className="m-0 font-medium">{v}</dd>
                   </div>
                 ))}
               </dl>
+
+              {/* El enlace a la fuente va en la ficha, no escondido al pie: es
+                  lo que convierte "nos salió este auto" en algo que el cliente
+                  puede comprobar por su cuenta en treinta segundos. */}
+              <a
+                href={SUNARP_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex w-fit items-center gap-1.5 text-[13px] font-semibold text-brand no-underline"
+              >
+                Contrastar con la consulta de SUNARP
+                <ExternalLink className="size-3.5" />
+              </a>
             </section>
 
             <section className="flex flex-col gap-4 rounded-card bg-black p-6 text-white">
               <span className="text-xs font-bold tracking-[0.14em] text-brand uppercase">Número de serie (VIN)</span>
-              <VinBreakdown vin={vehicle.vin} />
+              {vehicle.vinUltimos ? (
+                <VinParcial ultimos={vehicle.vinUltimos} />
+              ) : (
+                <p className="m-0 text-sm leading-relaxed text-muted-2">
+                  Este vehículo llegó sin número de serie. SUNARP lo muestra como «Serie» en el resultado de la
+                  consulta: si lo escribes, lo usamos para afinar la compatibilidad y aquí verás sus cuatro últimos
+                  caracteres.
+                </p>
+              )}
             </section>
           </div>
 
@@ -371,12 +462,30 @@ export function PlateLookup({ initialPlate = "" }: { initialPlate?: string }) {
             )}
           </section>
 
+          {/* De dónde salió el dato, dicho sin rodeos. Son tres orígenes con
+              tres niveles de confianza distintos, y el cliente decide qué
+              comprar con ellos: callarlo sería lo barato. */}
           <p className="flex items-start gap-2.5 rounded-xl bg-warn-soft p-3.5 text-[13px] leading-relaxed text-warn">
             <Info className="mt-0.5 size-4 shrink-0" />
             <span>
-              Datos de demostración. Las placas y los VIN de este buscador son sintéticos: ninguno corresponde a un
-              vehículo real. En producción, la consulta debe resolverse contra el servicio oficial, que trata datos
-              personales y exige convenio y base legal.
+              {source === "manual" ? (
+                <>
+                  Datos que escribiste tú a partir de la consulta de SUNARP. No los hemos verificado: sirven para
+                  filtrar el catálogo, no como constancia de nada. Antes de comprar, confirma con el número de serie
+                  que la pieza corresponde a tu unidad.
+                </>
+              ) : source === "padron" ? (
+                <>
+                  Datos de demostración. Las placas y los VIN de este buscador son sintéticos: ninguno corresponde a un
+                  vehículo real. La consulta de producción se resuelve contra un proveedor autorizado, que trata datos
+                  personales y exige convenio y base legal.
+                </>
+              ) : (
+                <>
+                  Datos de un proveedor de consulta vehicular. Son referenciales: la constancia con valor legal es la
+                  publicidad registral que emite SUNARP, no esta pantalla.
+                </>
+              )}
             </span>
           </p>
         </div>
@@ -386,7 +495,7 @@ export function PlateLookup({ initialPlate = "" }: { initialPlate?: string }) {
         <div className="grid gap-4 sm:grid-cols-3">
           {[
             { Icon: Search, t: "1. Escribe la placa", d: "Con el formato peruano de tres letras y tres dígitos." },
-            { Icon: Car, t: "2. Identificamos el vehículo", d: "Obtenemos el VIN, el motor y el año exacto de tu auto." },
+            { Icon: Car, t: "2. Identificamos el vehículo", d: "Marca, modelo, motor y año exacto de tu auto, contra el número de serie registrado." },
             { Icon: Check, t: "3. Ves qué hay en stock", d: "Despiezamos el vehículo y te mostramos las piezas disponibles." },
           ].map(({ Icon, t, d }) => (
             <div key={t} className="card flex flex-col gap-2.5 p-5">

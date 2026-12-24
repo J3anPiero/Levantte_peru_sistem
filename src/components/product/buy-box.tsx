@@ -20,7 +20,7 @@ export function BuyBox({ product }: { product: Product }) {
         <AddToCartButton product={product} qty={qty} size="lg" className="flex-[1_1_200px]" />
       </div>
       <div className="flex flex-wrap gap-3">
-        <Link href="/checkout" onClick={() => add(product.id, qty)} className="btn-dark h-[46px] flex-[1_1_160px]">
+        <Link href="/checkout" onClick={() => add(product, qty)} className="btn-dark h-[46px] flex-[1_1_160px]">
           Comprar ahora
         </Link>
         <a href={whatsappLink(message)} target="_blank" rel="noopener noreferrer" className="btn h-[46px] flex-[1_1_160px] border-[1.5px] border-whatsapp bg-white text-ink hover:bg-mist">

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Award, CreditCard, Headset, ShieldCheck, Star, Truck } from "lucide-react";
 import { topCategories } from "@/data/categories";
 import { featuredMakes } from "@/data/brands";
-import { bestSellers, featuredProducts } from "@/lib/catalog";
+import { destacados, masVendidos } from "@/lib/catalogo-db";
 import { site } from "@/lib/site";
 import { PartIllustration } from "@/components/product/part-illustration";
 import { ProductCard } from "@/components/product/product-card";
@@ -46,7 +46,12 @@ function SectionHeading({ title, subtitle, href, linkLabel }: { title: string; s
   );
 }
 
-export default function HomePage() {
+// Los destacados muestran precio y stock, así que la portada se rehace cada
+// minuto en vez de quedarse congelada en el build.
+export const revalidate = 60;
+
+export default async function HomePage() {
+  const [enPortada, masVendido] = await Promise.all([destacados(), masVendidos()]);
   return (
     <>
       {/* HERO */}
@@ -143,7 +148,7 @@ export default function HomePage() {
           <SectionHeading title="Productos destacados" subtitle="Selección de piezas de alta rotación con stock inmediato." href="/catalogo" linkLabel="Ver todos" />
         </Reveal>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {featuredProducts().map((p, i) => (
+          {enPortada.map((p, i) => (
             <Reveal key={p.id} delay={i * 90} className="h-full">
               <ProductCard product={p} />
             </Reveal>
@@ -157,7 +162,7 @@ export default function HomePage() {
           <SectionHeading title="Los más vendidos" subtitle="Lo que más confían nuestros clientes y talleres." href="/catalogo?orden=popular" linkLabel="Ver ranking completo" />
         </Reveal>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {bestSellers().map((p, i) => (
+          {masVendido.map((p, i) => (
             <Reveal key={p.id} delay={i * 90} className="h-full">
               <ProductCard product={p} rank={i + 1} />
             </Reveal>

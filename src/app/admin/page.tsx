@@ -1,14 +1,20 @@
 import Link from "next/link";
 import clsx from "clsx";
 import { AlertTriangle, ArrowUp } from "lucide-react";
-import { dailySales, orders, salesByCategory } from "@/data/orders";
-import { products } from "@/data/products";
+import { dailySales, salesByCategory } from "@/data/orders";
+import { conteoPorEstado, listarPedidos } from "@/lib/pedidos-db";
+import { stockCritico } from "@/lib/catalogo-db";
 import { productBrand } from "@/lib/catalog";
 import { formatDate, formatPrice } from "@/lib/format";
 import { StatusPill } from "@/components/admin/status-pill";
 import { ExportCsvButton } from "@/components/admin/export-csv-button";
 
-export default function AdminDashboard() {
+// El stock y los pedidos se leen en cada visita: un panel prerrenderizado
+// enseña la operación del día del despliegue, no la de hoy.
+export const dynamic = "force-dynamic";
+
+export default async function AdminDashboard() {
+  const [orders, conteo] = await Promise.all([listarPedidos(12), conteoPorEstado()]);
   const today = dailySales[dailySales.length - 1];
   const yesterday = dailySales[dailySales.length - 2];
   const change = Math.round(((today.total - yesterday.total) / yesterday.total) * 100);
@@ -16,8 +22,8 @@ export default function AdminDashboard() {
   const orders14 = dailySales.reduce((s, d) => s + d.orders, 0);
   const max = Math.max(...dailySales.map((d) => d.total));
   const peak = dailySales.reduce((a, b) => (b.total > a.total ? b : a));
-  const pending = orders.filter((o) => !["entregado", "cancelado"].includes(o.status));
-  const lowStock = products.filter((p) => p.stock < p.stockMin).sort((a, b) => a.stock / a.stockMin - b.stock / b.stockMin);
+  const pending = { length: conteo.pendientes };
+  const lowStock = await stockCritico();
 
   return (
     <>
@@ -41,7 +47,7 @@ export default function AdminDashboard() {
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div className="card p-5"><div className="text-xs font-semibold tracking-[0.04em] text-muted uppercase">Ventas de hoy</div><div className="mt-1.5 font-display text-[28px] font-bold">{formatPrice(today.total)}</div><div className={clsx("mt-1.5 flex items-center gap-1.5 text-xs", change >= 0 ? "text-ok" : "text-danger")}><ArrowUp className={clsx("size-3.5", change < 0 && "rotate-180")} strokeWidth={2.5} />{change >= 0 ? "+" : ""}{change}% vs. ayer</div></div>
-        <div className="card p-5"><div className="text-xs font-semibold tracking-[0.04em] text-muted uppercase">Pedidos pendientes</div><div className="mt-1.5 font-display text-[28px] font-bold">{pending.length}</div><div className="mt-1.5 text-xs text-muted">{orders.filter((o) => o.status === "preparando" || o.status === "pagado").length} por preparar · {orders.filter((o) => o.status === "en_camino").length} en camino · {orders.filter((o) => o.status === "por_validar").length} por validar pago</div></div>
+        <div className="card p-5"><div className="text-xs font-semibold tracking-[0.04em] text-muted uppercase">Pedidos pendientes</div><div className="mt-1.5 font-display text-[28px] font-bold">{pending.length}</div><div className="mt-1.5 text-xs text-muted">{conteo.porPreparar} por preparar · {conteo.enCamino} en camino · {conteo.porValidar} por validar pago</div></div>
         <div className="card p-5"><div className="text-xs font-semibold tracking-[0.04em] text-muted uppercase">Ticket promedio</div><div className="mt-1.5 font-display text-[28px] font-bold">{formatPrice(Math.round(total14 / orders14))}</div><div className="mt-1.5 text-xs text-muted">{orders14} pedidos en 14 días</div></div>
         <div className="card border-[#F5C7A1] bg-[#FFF9F5] p-5"><div className="text-xs font-semibold tracking-[0.04em] text-muted uppercase">Stock crítico</div><div className="mt-1.5 font-display text-[28px] font-bold text-warn">{lowStock.length} productos</div><div className="mt-1.5 flex items-center gap-1.5 text-xs text-warn"><AlertTriangle className="size-3.5" strokeWidth={2.5} />Por debajo del mínimo</div></div>
       </div>

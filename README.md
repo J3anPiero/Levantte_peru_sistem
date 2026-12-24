@@ -5,6 +5,7 @@ Frontend de la plataforma e-commerce de GAUDI, construido a partir de la propues
 ## Stack
 
 - Next.js 16 (App Router, Turbopack) + React 19 + TypeScript
+- PostgreSQL 18 con Prisma 7. Ver [Base de datos](#base-de-datos)
 - Tailwind CSS 4 con tokens de marca en `src/app/globals.css`
 - Iconos: lucide-react · Tipografías: Sora (títulos) e Inter (texto) vía `next/font`
 
@@ -19,7 +20,15 @@ npm run typecheck  # verificación de tipos
 npm run precios          # carga src/data/precios.csv en el catálogo
 npm run datos:vehiculos  # regenera marcas, modelos y nomenclatura desde data-source/
 npm run datos:productos  # regenera el catálogo amplio
+
+npm run db:migrate  # aplica cambios del esquema
+npm run db:seed     # siembra la base (necesita `npm run dev` en otra terminal)
+npm run db:studio   # navegador de tablas de Prisma
+npm run db:reset    # borra, migra y siembra de cero
 ```
+
+Antes de nada hay que copiar `.env.example` a `.env` y apuntar `DATABASE_URL` a un Postgres
+levantado. Sin eso el sitio no arranca: el catálogo ya no vive en el repositorio.
 
 ## Identidad
 
@@ -82,9 +91,11 @@ public/marca/            Archivos del logotipo
 ## Datos de muestra y qué reemplazar
 
 - `src/lib/site.ts`: datos de la empresa (dirección, teléfono, WhatsApp, RUC, redes).
-- `src/data/*.ts`: productos, categorías, marcas y pedidos de demostración. Al conectar la API,
-  sustituir las funciones de `src/lib/catalog.ts` por llamadas al backend manteniendo las mismas firmas.
-- `src/data/precios.csv`: la lista de precios del negocio, hoy vacía. Ver [Precios](#precios).
+- `src/data/precios.csv`: la lista de precios del negocio, **hoy solo tiene la cabecera**: los 197
+  productos llevan un precio de muestra. Ver [Precios](#precios).
+- Los pedidos y las cifras del dashboard (`dailySales`, `salesByCategory`) son inventados: catorce
+  días para que el panel enseñe una forma. `ventasPorDia` en `src/lib/pedidos-db.ts` ya calcula lo
+  mismo desde la base y los reemplaza en cuanto entren ventas reales.
 - Las imágenes de producto usan ilustraciones (`PartIllustration`) como marcador; añadir un campo
   `images` al producto y reemplazar en `product-card.tsx`, `gallery.tsx` y el carrito.
 - Reseñas del inicio, cifras del hero y textos legales marcados con corchetes: completar con contenido real.
@@ -196,9 +207,114 @@ La página `/piezas` recorre la nomenclatura con buscador, índice alfabético y
 que hay en stock. Cada tipo con stock enlaza a `/catalogo?pieza=<slug>`; el parámetro se llama `pieza`
 y no `tipo` porque ese último ya lo ocupa el filtro de original contra alternativo.
 
+## Base de datos
+
+PostgreSQL con Prisma, dentro de este mismo proyecto: un repositorio, un despliegue, y las páginas
+consultan la base directamente sin una API intermedia.
+
+### Qué vive dónde
+
+Es la decisión que más conviene entender antes de tocar nada:
+
+| | Dónde | Por qué |
+|---|---|---|
+| Productos, stock, precios, pedidos | **Base de datos** | Cambia todos los días y lo escribe el panel |
+| Categorías y marcas | `src/data` | Es taxonomía: define URL, iconos y textos. Cambiarla es un cambio de producto que pasa por revisión, no algo que se teclee un martes |
+| Tipos de pieza (1 521) | Ambos | Se genera desde `data-source/`; la siembra la copia a la base para que las claves foráneas funcionen |
+
+Las categorías y las marcas se siembran igualmente en Postgres, porque los conteos por faceta se
+calculan en SQL y necesitan la clave foránea. La fuente sigue siendo el archivo.
+
+### Cómo levantarla
+
+```bash
+createdb gaudi                 # o CREATE DATABASE gaudi desde psql
+cp .env.example .env           # y ajusta DATABASE_URL
+npm run db:migrate
+npm run dev                    # en una terminal
+npm run db:seed                # en otra
+```
+
+La siembra lee `/api/volcado-datos`, una ruta que solo existe en desarrollo y que expone los datos
+de `src/data` ya procesados —precio real aplicado y marca de precio estimado incluidas—. Suena
+indirecto y lo es, pero la alternativa era montar un compilador de TypeScript solo para leer unos
+archivos que el servidor de desarrollo ya sabe resolver. Es idempotente: borra el catálogo y lo
+vuelve a escribir.
+
+### Decisiones del esquema
+
+- **El dinero es `Decimal(10,2)`, nunca coma flotante.** `0.1 + 0.2` no da `0.3` en binario y una
+  tienda no puede permitirse ese redondeo. `src/lib/db.ts` lo convierte a `number` al salir, en un
+  solo sitio, porque el resto del código ya trabajaba así.
+- **Los identificadores son los que ya había** (`frenos`, `g-ca-11183`, `LP-FR-04592`). Cambiarlos
+  por UUID habría roto cada enlace publicado a cambio de nada.
+- **El saldo de la billetera no se guarda**: es la suma de los movimientos. Un saldo almacenado y
+  una lista de movimientos siempre acaban discrepando, y entonces no se sabe cuál de los dos miente.
+- **Una línea de pedido guarda el nombre y el SKU copiados**, y su `productId` es opcional. Si una
+  pieza se descataloga, el pedido no puede perder la línea: un comprobante no se reescribe.
+- **Todo cambio de stock, precio o estado deja rastro** en `movimientos_de_stock`,
+  `cambios_de_precio` y `cambios_de_pedido`. Sin eso, «¿quién canceló este pedido?» no tiene
+  respuesta, y es justo la pregunta que alguien acaba haciendo.
+
+### Frescura de las páginas
+
+Cuando el catálogo estaba en el repositorio, prerrenderizarlo todo era gratis y correcto. Con la
+base, una página congelada en el build anuncia un stock que ya no existe:
+
+| Página | Modo |
+|---|---|
+| Catálogo, ficha de producto, panel | En cada visita |
+| Portada | Se rehace cada minuto |
+| Marcas | Cada cinco minutos |
+| Institucionales | Estáticas, no leen la base |
+
+La ficha de producto perdió su `generateStaticParams` por ese motivo.
+
+### El cliente ya no se descarga el catálogo
+
+El carrito, los favoritos y el buscador por placa son componentes de navegador, y los tres
+resolvían identificadores contra el catálogo importado: **197 productos viajaban en el paquete de
+cualquiera que abriera la portada**, tuviera o no algo en el carrito. Ahora piden lo que necesitan:
+
+- `/api/productos?ids=…` devuelve productos sueltos, con un tope de 100 por petición para que no sea
+  una forma cómoda de volcar el catálogo entero.
+- `/api/despiece?marca=&modelo=&anio=` hace el cruce del buscador por placa en el servidor.
+- `src/lib/usar-productos.ts` cachea por identificador, así la cabecera, el carrito y el resumen del
+  checkout no piden tres veces lo mismo.
+
+`src/lib/catalog.ts` quedó con solo las funciones puras —`fitsVehicle`, `stockState`,
+`describeFit`— precisamente para no volver a arrastrar el catálogo al navegador por la puerta de
+atrás. Las consultas están en `catalogo-db.ts`, `pedidos-db.ts` y `despiece-db.ts`, los tres
+marcados con `server-only`.
+
+### Lo que el panel ya escribe
+
+Dos controles dejaron de ser maquetas:
+
+- **El estado de un pedido** se cambia desde la tabla, con un desplegable. Guarda el cambio y la
+  línea de historial en una transacción.
+- **El stock** se ajusta de a una unidad desde la lista de productos. Usa `increment`, no
+  leer-y-escribir: si dos personas reponen la misma pieza a la vez, leer primero haría que una de
+  las dos sumas se perdiera sin que nadie se entere.
+
+`src/app/admin/acciones.ts` tiene además `fijarPrecio`, lista pero todavía sin control en pantalla.
+
+> **Antes de publicar:** esas acciones no comprueban quién las llama, porque el panel aún no tiene
+> autenticación —se entra escribiendo `/admin`—. Cualquiera que conozca la URL puede cambiar un
+> estado o un stock. La autenticación tiene que entrar antes que el dominio público.
+
+### Lo que falta por mover
+
+- `src/lib/parts-index.ts` sigue contando sobre el catálogo del repositorio. Afecta solo a los
+  conteos de `/piezas` y hoy coinciden, pero se desviarán en cuanto el panel cree o retire productos.
+- Las cuentas de cliente siguen en el navegador, no en la tabla `clientes`. Moverlas significa
+  sesiones de servidor, que es un trabajo con su propia decisión detrás.
+- `cupones`, `direcciones` y `movimientos_billetera` existen como tablas y están vacías: el carrito
+  todavía resuelve los cupones con una lista en el código.
+
 ## Buscador por placa y desguace
 
-En `/placa` se escribe la placa, se obtiene el VIN, se despieza el vehículo por sistemas y se listan
+En `/placa` se escribe la placa, se identifica el vehículo, se despieza por sistemas y se listan
 las piezas del catálogo que le corresponden, marcando cuáles tienen stock.
 
 - `src/lib/plate.ts` valida los formatos peruanos (ABC-123 y A1B-234) y arma el VIN. El dígito
@@ -206,8 +322,32 @@ las piezas del catálogo que le corresponden, marcando cuáles tienen stock.
   estándar en lugar de ser cadenas al azar.
 - `src/data/plates.ts` es el padrón **sintético**: ocho vehículos elegidos para cubrir los modelos con
   piezas en el catálogo, más un Chevrolet Sail sin repuestos específicos para ver el comportamiento
-  cuando solo hay piezas universales. `lookupPlate` es el único punto a reemplazar cuando exista el
-  servicio real; ya simula la latencia de una API para que la interfaz muestre su estado de carga.
+  cuando solo hay piezas universales. No contiene VIN: los códigos con los que se arman viven en
+  `src/data/plates-vin.ts`, que es `server-only`.
+
+### El VIN no sale del servidor
+
+La ficha enseña **solo los cuatro últimos caracteres** del número de serie, y esa es también toda la
+información que viaja en el JSON de `/api/placa`. Son tres cortes distintos, porque hay tres formas
+de que se escape:
+
+| Por dónde se escapaba | Qué lo corta |
+| --- | --- |
+| La respuesta de la API y la pantalla | `sinVin()` en `src/lib/plate-provider.ts`, antes de la caché |
+| El paquete que descarga el navegador | `src/data/plates-vin.ts` con `server-only`, que separa los códigos del padrón público |
+| Un volcado de la base | AES-256-GCM en `src/lib/cifrado.ts`; la columna `placas.vin_cifrado` |
+
+El tercero es el único sitio donde cifrar significa algo. Cifrar un dato que el navegador tiene que
+descifrar para pintarlo no protege nada, porque la clave viajaría con él; lo que protege es que el
+número completo no salga. La clave va en `VIN_ENCRYPTION_KEY` (32 bytes en hexadecimal) y es
+obligatoria: sin ella la siembra falla en vez de guardar los VIN en claro.
+
+El segundo corte es el que menos se ve y el que más fácil se deshace. Mientras `wmi`, `vds`, `plant`
+y `serial` estuvieron en `src/data/plates.ts` —que importa el buscador, un componente de cliente—,
+los diecisiete caracteres se rearmaban desde la consola del navegador por mucho que la ficha
+enseñara cuatro. El `server-only` convierte ese descuido en un error de compilación.
+- `src/lib/plate-provider.ts` decide de dónde salen los datos y `src/app/api/placa/[placa]/route.ts`
+  los sirve. Ver [De dónde salen los datos de la placa](#de-dónde-salen-los-datos-de-la-placa).
 - `src/lib/teardown.ts` define las siete zonas del despiece y las cruza con el catálogo. Una pieza sin
   compatibilidades declaradas (líquido de frenos, por ejemplo) se marca como universal en vez de
   descartarse.
@@ -241,6 +381,74 @@ Dos detalles del dibujo que conviene conocer antes de tocarlo:
 **Ninguna placa ni VIN corresponde a un vehículo real.** En producción la consulta debe resolverse
 contra el servicio oficial (en Perú, SUNARP o el MTC): son datos personales de terceros y su
 tratamiento exige convenio y base legal, además de registrar el consentimiento de quien consulta.
+
+### De dónde salen los datos de la placa
+
+La consulta no la hace el navegador: va a `/api/placa/[placa]`, y es esa ruta la que llama al
+proveedor. Tres razones, en orden de importancia: el token del proveedor se queda en el servidor —es
+un token que se cobra por consulta—, la caché sirve a todos los visitantes en vez de a uno solo, y un
+límite por IP solo tiene sentido donde se ve la IP. La ruta cachea media hora en memoria del proceso
+(500 placas, lo más viejo se cae primero), nunca guarda un error y acepta 20 consultas por minuto y
+por IP.
+
+El proveedor se elige con una variable de entorno. Sin configurar nada responde el padrón sintético,
+así que quien clone el repositorio puede probar el flujo completo sin contratar nada:
+
+```
+PLATE_PROVIDER=padron          # por defecto: el padrón del repositorio
+PLATE_PROVIDER=proveedor       # una API de consulta vehicular
+PLATE_API_URL=https://ejemplo.pe/v1/placa/{placa}
+PLATE_API_TOKEN=...
+PLATE_API_LABEL=Nombre del proveedor
+```
+
+`{placa}` se sustituye por la placa normalizada. La respuesta se traduce a `VehicleRecord` en
+`mapProviderVehicle`, que prueba varios nombres de campo (`marca`/`brand`/`make`, `anioModelo`/`anio`/
+`year`, `serie`/`vin`…) porque los proveedores peruanos devuelven los mismos datos con nombres
+distintos y ninguno publica un esquema estable. **Ese mapeo se escribió a partir de la forma
+documentada de los endpoints, no de respuestas observadas:** al contratar el servicio hay que mirar
+una respuesta real y ajustarlo. Es el único sitio que habría que tocar.
+
+Si faltan marca, modelo o año, la consulta se considera fallida. El catálogo se filtra por esos tres
+campos, y una ficha coja es peor que un «no encontrado» honesto.
+
+### Por qué no se consulta SUNARP directamente
+
+La pregunta aparece sola, así que conviene dejarla contestada: **el portal de SUNARP no se puede
+consultar desde el servidor.** Su formulario está protegido con Cloudflare Turnstile —el campo oculto
+`cf-turnstile-response` junto a «Verificación de seguridad»—, que solo emite su token tras comprobar
+que hay una persona en un navegador real, y ese token va atado a esa sesión y a ese dominio. No es un
+obstáculo que se rodee con una cabecera: es el mecanismo funcionando como debe, y saltárselo no es
+una opción. Las vías legítimas a esos datos son dos: un proveedor con API, o la consulta que hace el
+propio usuario en la página oficial.
+
+### El puente manual hacia SUNARP
+
+Esa segunda vía es `src/components/plate/sunarp-bridge.tsx`, y aparece cuando una placa no está en el
+padrón o el proveedor falla. En los dos casos la pantalla es la misma a propósito: lo útil que
+podemos ofrecer no es una disculpa, es la consulta oficial.
+
+1. **«Copiar placa y abrir SUNARP»** deja la placa en el portapapeles y abre
+   `consultavehicular.sunarp.gob.pe` en una pestaña nueva. El visitante pega, resuelve la
+   verificación y busca. La consulta es gratuita y no pide registro. Si el portapapeles falla
+   —permiso denegado, contexto no seguro—, la página se abre igual: la placa está escrita arriba.
+2. **Un formulario para copiar el resultado**: marca, modelo y año son obligatorios porque el
+   catálogo se filtra por ellos; color, carrocería, motor y número de serie son opcionales. El VIN,
+   si se escribe, pasa por el dígito verificador antes de aceptarse y acto seguido se recorta a sus
+   cuatro últimos caracteres: el número completo no entra en el estado de React ni sobrevive al
+   envío del formulario. Nada de esto se envía a ningún servidor ni queda asociado a la cuenta.
+
+Un vehículo que entra por aquí queda marcado como **declarado por el usuario**, y el aviso al pie de
+la ficha lo dice con esas palabras: no lo hemos verificado, sirve para filtrar el catálogo y no como
+constancia de nada. Son tres orígenes con tres niveles de confianza distintos —padrón de
+demostración, proveedor y declaración del usuario— y cada uno tiene su propio aviso. En una tienda de
+repuestos, presentar como comprobado un dato que nadie comprobó termina en una pieza que no calza.
+
+La consulta oficial no informa combustible ni transmisión, así que `engine`, `fuel` y `transmission`
+son opcionales en `VehicleRecord` y la ficha **omite las filas vacías** en vez de escribir «—». Lo
+mismo con la carrocería y el color: si faltan, el pie de la ilustración avisa de que el dibujo es
+genérico en lugar de decir «el color registrado (sin color registrado)». Y cuando no hay número de
+serie, el panel negro explica dónde encontrarlo en el resultado de SUNARP.
 
 ## Cuentas y billetera con cashback
 
@@ -301,16 +509,23 @@ importes caen en la misma columna.
 
 ## El panel: qué funciona y qué no
 
-El panel de `/admin` es una maqueta navegable sobre datos de demostración, y lo dice en la cabecera.
-La diferencia entre lo que funciona y lo que no es visible, no hay que adivinarla:
+El panel de `/admin` lee y escribe en la base, pero no está terminado. La diferencia entre lo que
+funciona y lo que no es visible, no hay que adivinarla:
 
-- **Funciona de verdad**: la navegación, las tablas, el gráfico de ventas y los dos botones de
-  exportar, que arman el CSV en el navegador con `ExportCsvButton` (separador `;` y BOM, porque el
-  destino es Excel en español).
+- **Escribe en la base**: el estado de un pedido y el stock de un producto, ambos con su registro de
+  auditoría. Ver [Lo que el panel ya escribe](#lo-que-el-panel-ya-escribe).
+- **Lee de la base**: las tablas de pedidos y productos, el stock crítico y los contadores por
+  estado. Las cifras del gráfico de ventas siguen siendo inventadas, porque todavía no hay ventas.
+- **Funciona sin servidor**: los dos botones de exportar, que arman el CSV en el navegador con
+  `ExportCsvButton` (separador `;` y BOM, porque el destino es Excel en español).
 - **Reservado para la fase 2**: crear o editar productos, importar CSV, ver el detalle de un pedido,
   el buscador del panel y las notificaciones. Se muestran deshabilitados y con el motivo en el
   tooltip (`PendingAction`). Un botón que se deja pulsar y no hace nada se lee como un panel roto;
   uno deshabilitado que explica por qué, como un panel a medio construir, que es lo que es.
+- **No tiene autenticación.** Se entra escribiendo `/admin`: no hay usuario, ni contraseña, ni
+  middleware. El nombre «Administrador» de la cabecera está escrito a mano. Mientras el panel solo
+  enseñaba datos de muestra daba igual; ahora escribe en la base, así que la autenticación tiene que
+  entrar antes de que esto toque un dominio público.
 
 ## Cupones de prueba
 

@@ -1,8 +1,8 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { products } from "@/data/products";
 import { categoryTree } from "@/data/categories";
+import { useProductos } from "@/lib/usar-productos";
 import { site } from "@/lib/site";
 import { round2 } from "@/lib/format";
 import type { CartItem, Product } from "@/lib/types";
@@ -53,7 +53,13 @@ interface CartContextValue {
   coupon?: Coupon;
   couponError?: string;
   hydrated: boolean;
-  add: (productId: string, qty?: number) => void;
+  /*
+   * Recibe el producto entero, no su identificador. El catálogo ya no está en
+   * el paquete del navegador, así que el proveedor no podría buscar el nombre
+   * para el aviso ni el precio para el total sin una petición de ida y vuelta
+   * —y quien pulsa "Agregar" siempre tiene el producto delante—.
+   */
+  add: (product: Product, qty?: number) => void;
   update: (productId: string, qty: number) => void;
   remove: (productId: string) => void;
   clear: () => void;
@@ -79,7 +85,10 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       const raw = window.localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as { items?: CartItem[]; coupon?: string };
-        if (Array.isArray(parsed.items)) setItems(parsed.items.filter((i) => products.some((p) => p.id === i.productId)));
+        // Ya no se comprueba aquí que el producto exista: eso lo dirá la
+        // base cuando se pidan las líneas, y un identificador que ya no está
+        // en el catálogo simplemente no devuelve producto y no se pinta.
+        if (Array.isArray(parsed.items)) setItems(parsed.items.filter((i) => typeof i.productId === "string" && i.qty > 0));
         if (parsed.coupon) setCouponCode(parsed.coupon);
       }
     } catch {
@@ -109,9 +118,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const add = useCallback(
-    (productId: string, qty = 1) => {
-      const product = products.find((p) => p.id === productId);
-      if (!product) return;
+    (product: Product, qty = 1) => {
+      const productId = product.id;
       setItems((prev) => {
         const existing = prev.find((i) => i.productId === productId);
         if (existing) return prev.map((i) => (i.productId === productId ? { ...i, qty: i.qty + qty } : i));
@@ -150,13 +158,22 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     setCouponError(undefined);
   }, []);
 
+  /*
+   * Los productos de las líneas se piden al servidor por identificador. El
+   * carrito guarda qué y cuánto; el precio y el stock salen de la base en cada
+   * visita, que es lo que hace que un carrito abandonado hace una semana no
+   * cobre el precio de la semana pasada.
+   */
+  const { productos, listo: productosListos } = useProductos(items.map((i) => i.productId));
+  const porId = useMemo(() => new Map(productos.map((p) => [p.id, p])), [productos]);
+
   const value = useMemo<CartContextValue>(() => {
     const lines: CartLine[] = items
       .map((i) => {
-        const product = products.find((p) => p.id === i.productId)!;
-        return { ...i, product, lineTotal: round2(product.price * i.qty) };
+        const product = porId.get(i.productId);
+        return product ? { ...i, product, lineTotal: round2(product.price * i.qty) } : null;
       })
-      .filter((l) => l.product);
+      .filter((l): l is CartLine => l !== null);
     const subtotal = round2(lines.reduce((s, l) => s + l.lineTotal, 0));
     const discount = coupon ? round2(lines.reduce((s, l) => s + coupon.apply(l.product, l.lineTotal), 0)) : 0;
     const afterDiscount = subtotal - discount;
@@ -171,7 +188,11 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       total: round2(afterDiscount + shippingEstimate),
       coupon,
       couponError,
-      hydrated,
+      // "Hidratado" para quien consume el carrito significa que ya se puede
+      // decidir si está vacío: hace falta haber leído localStorage y haber
+      // recibido los productos. Sin lo segundo, la página del carrito enseña
+      // "no tienes nada" durante un instante a quien sí tiene algo.
+      hydrated: hydrated && productosListos,
       add,
       update,
       remove,
@@ -182,7 +203,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       notify,
       dismissToast,
     };
-  }, [items, coupon, couponError, hydrated, add, update, remove, clear, applyCoupon, removeCoupon, toast, notify, dismissToast]);
+  }, [items, porId, productosListos, coupon, couponError, hydrated, add, update, remove, clear, applyCoupon, removeCoupon, toast, notify, dismissToast]);
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }

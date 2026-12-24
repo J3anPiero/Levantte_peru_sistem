@@ -19,7 +19,7 @@ export function AddToCartButton({ product, qty = 1, size = "sm", label, classNam
   return (
     <button
       type="button"
-      onClick={() => add(product.id, qty)}
+      onClick={() => add(product, qty)}
       className={clsx(
         size === "sm" ? "btn h-10 px-3.5 text-[13px]" : "btn h-[50px] px-6 text-[15px] font-bold",
         backorder ? "bg-ink text-white hover:bg-steel" : "bg-brand-deep text-white hover:bg-brand-dark",

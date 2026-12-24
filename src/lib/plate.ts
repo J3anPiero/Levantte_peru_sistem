@@ -5,8 +5,12 @@
  * completo sin depender de un servicio externo. En producción, la consulta de
  * placa a VIN debe resolverse contra una fuente oficial o un proveedor
  * autorizado (en Perú, SUNARP o el MTC), que son datos personales y exigen
- * convenio y base legal para tratarlos. La función `lookupPlate` concentra ese
- * punto de cambio: basta reemplazar su cuerpo por la llamada a la API.
+ * convenio y base legal para tratarlos. `src/lib/plate-provider.ts` concentra
+ * ese punto de cambio: basta declarar allí el proveedor.
+ *
+ * El VIN completo no sale de este servidor. Lo que la tienda enseña son sus
+ * cuatro últimos caracteres (`ultimosDelVin`, más abajo), y lo que guarda la
+ * base va cifrado (`src/lib/cifrado.ts`).
  */
 
 export interface VehicleRecord {
@@ -15,13 +19,18 @@ export interface VehicleRecord {
   make: string;
   model: string;
   year: number;
-  engine: string;
-  fuel: "Gasolina" | "Diésel" | "GLP" | "Híbrido";
-  transmission: "Manual" | "Automática";
   bodyType: string;
   color: string;
-  /** Planta de fabricación declarada en el VIN. */
-  plant: string;
+  /*
+   * Opcionales a propósito. El padrón del repositorio los trae todos, pero la
+   * consulta oficial de SUNARP no informa combustible ni transmisión, así que
+   * un vehículo traído de ahí llega sin ellos. Obligarlos forzaría a inventar
+   * un valor, y en una tienda de repuestos un dato inventado sobre el motor
+   * termina en una pieza que no calza.
+   */
+  engine?: string;
+  fuel?: "Gasolina" | "Diésel" | "GLP" | "Híbrido";
+  transmission?: "Manual" | "Automática";
 }
 
 /* ------------------------------------------------------------------ placas */
@@ -101,14 +110,61 @@ export function yearCode(year: number) {
   return YEAR_CODES[(year - 1980) % 30];
 }
 
-/** Descompone el VIN en sus tres bloques, para mostrarlos explicados. */
-export function explainVin(vin: string) {
-  return {
-    wmi: vin.slice(0, 3),
-    vds: vin.slice(3, 8),
-    check: vin[8],
-    yearCode: vin[9],
-    plant: vin[10],
-    serial: vin.slice(11),
-  };
+/* ------------------------------------------------------------ VIN en público */
+
+/*
+ * Aquí estaba `explainVin`, que partía el VIN en sus seis tramos —fabricante,
+ * descriptor, verificador, año, planta y serie— para pintarlos explicados en
+ * la ficha. Se quitó junto con esa sección: el número completo ya no sale del
+ * servidor, así que no hay nada que descomponer en el navegador.
+ */
+
+/**
+ * Los cuatro últimos caracteres del VIN, que es todo lo que ve un visitante.
+ *
+ * Cuatro y no más: le bastan al dueño para reconocer su unidad contra la
+ * tarjeta de propiedad, y no alcanzan para reconstruir el número. Los trece
+ * que se omiten son justo los que tienen significado —fabricante, modelo,
+ * motor, año y planta—, de modo que lo que queda visible no dice nada del
+ * vehículo que la ficha no diga ya en claro.
+ *
+ * Devuelve "" cuando el vehículo llegó sin número de serie, que es el caso de
+ * los que el visitante trae a mano desde SUNARP sin copiar la serie.
+ */
+export function ultimosDelVin(vin: string | null | undefined) {
+  const limpio = (vin ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  return limpio.length >= 4 ? limpio.slice(-4) : "";
 }
+
+/**
+ * El vehículo tal como se le entrega al navegador: lo mismo que `VehicleRecord`
+ * pero sin `vin` y con sus cuatro últimos caracteres.
+ *
+ * Son dos tipos y no un campo opcional a propósito. Con `vin?: string` basta
+ * olvidar un `delete` para que el número entero viaje en el JSON y nadie se
+ * entere; con dos tipos, TypeScript no deja pasar un `VehicleRecord` por donde
+ * se espera lo que va al cliente.
+ */
+export type VehiclePublic = Omit<VehicleRecord, "vin"> & { vinUltimos: string };
+
+/* -------------------------------------------------- lo que ve el navegador */
+
+/*
+ * Estas tres cosas estaban en plate-provider.ts, que es donde se resuelve la
+ * consulta. Se mudaron aquí porque el buscador por placa las usa y es un
+ * componente de cliente: importarlas de allí arrastraba al paquete el módulo
+ * del proveedor entero —con su lectura de variables de entorno y el padrón
+ * detrás—. Aquí no hay nada que no pueda ver cualquiera.
+ */
+
+/** Quién respondió. Viaja hasta la interfaz porque cambia lo que se le dice al cliente. */
+export type PlateSource = "padron" | "proveedor" | "manual";
+
+/** La respuesta de /api/placa: la ficha sin VIN completo, o el motivo de que no la haya. */
+export type PlateLookupPublic =
+  | { status: "found"; vehicle: VehiclePublic; source: PlateSource }
+  | { status: "notfound"; source: PlateSource }
+  | { status: "error"; message: string; source: PlateSource };
+
+/** La página oficial, para la consulta que hace el usuario con sus propias manos. */
+export const SUNARP_URL = "https://consultavehicular.sunarp.gob.pe/consulta-vehicular/inicio";

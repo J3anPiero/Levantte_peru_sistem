@@ -85,7 +85,7 @@ export function VehicleSelector({ variant = "bar", initial, categorySlug }: Prop
           {!panel && (
             <div className="flex basis-[200px] flex-col gap-1">
               <span className="font-display text-base font-bold">Busca con tu placa</span>
-              <span className="text-[13px] text-muted">Vemos el VIN y qué piezas tenemos</span>
+              <span className="text-[13px] text-muted">Identificamos tu auto y qué piezas tenemos</span>
             </div>
           )}
           <div className="flex flex-col gap-1.5">

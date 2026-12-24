@@ -2,7 +2,8 @@ import Link from "next/link";
 import clsx from "clsx";
 import { Car, LayoutGrid, List, SearchX, X } from "lucide-react";
 import { getCategory, getChildren, topCategories } from "@/data/categories";
-import { categoryPath, facets, searchProducts } from "@/lib/catalog";
+import { categoryPath } from "@/lib/catalog";
+import { buscarProductos, facetas } from "@/lib/catalogo-db";
 import { partTypeBySlug } from "@/lib/parts-index";
 import { buildQuery, parseCatalogParams, withoutValue, type SearchParams } from "@/lib/catalog-params";
 import { Breadcrumbs } from "@/components/ui/breadcrumbs";
@@ -73,11 +74,12 @@ export function pageWindow(current: number, total: number): (number | "…")[] {
   return out;
 }
 
-export function CatalogView({ sp, categorySlug }: Props) {
+export async function CatalogView({ sp, categorySlug }: Props) {
   const category = categorySlug ? getCategory(categorySlug) : undefined;
   const query = parseCatalogParams(sp, category?.slug);
-  const result = searchProducts(query);
-  const f = facets(category?.slug);
+  // Las dos consultas no dependen una de otra: en serie, la barra lateral
+  // esperaría a los productos sin motivo.
+  const [result, f] = await Promise.all([buscarProductos(query), facetas(category?.slug)]);
   const basePath = category ? `/catalogo/${category.slug}` : "/catalogo";
   const vehicle = query.vehicle?.make ? query.vehicle : undefined;
   const vehicleLabel = vehicle ? [vehicle.make, vehicle.model, vehicle.year].filter(Boolean).join(" ") : undefined;

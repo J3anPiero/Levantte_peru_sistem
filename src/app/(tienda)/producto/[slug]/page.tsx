@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Check, CreditCard, RefreshCw, ShieldCheck, Star, Truck } from "lucide-react";
-import { products } from "@/data/products";
-import { categoryPath, describeFit, getProduct, productBrand, relatedProducts, stockState } from "@/lib/catalog";
+import { categoryPath, describeFit, productBrand, stockState } from "@/lib/catalog";
+import { obtenerProducto, relacionados } from "@/lib/catalogo-db";
 import { formatPrice } from "@/lib/format";
 import { site } from "@/lib/site";
 import { Breadcrumbs } from "@/components/ui/breadcrumbs";
@@ -17,21 +17,28 @@ interface Props {
   params: Promise<{ slug: string }>;
 }
 
-export function generateStaticParams() {
-  return products.map((p) => ({ slug: p.slug }));
-}
+/*
+ * Sin `generateStaticParams`: la ficha se arma en cada visita.
+ *
+ * Antes se prerrenderizaban las 197 páginas en el build, cuando el precio y el
+ * stock eran constantes del repositorio. Ahora viven en la base y cambian desde
+ * el panel: una página congelada en el build anunciaría un stock que ya no
+ * existe hasta el siguiente despliegue, y eso en una tienda es una venta que
+ * no se puede cumplir.
+ */
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const p = getProduct(slug);
+  const p = await obtenerProducto(slug);
   if (!p) return {};
   return { title: `${p.name} · ${productBrand(p).name}`, description: p.description.slice(0, 160) };
 }
 
 export default async function ProductPage({ params }: Props) {
   const { slug } = await params;
-  const product = getProduct(slug);
+  const product = await obtenerProducto(slug);
   if (!product) notFound();
+  const relacionadas = await relacionados(product);
   const brand = productBrand(product);
   const path = categoryPath(product.categoryId);
   const stock = stockState(product);
@@ -232,7 +239,7 @@ export default async function ProductPage({ params }: Props) {
           <Link href={`/catalogo/${path[0]?.slug ?? ""}`} className="text-sm font-semibold text-brand-deep no-underline">Ver más de {path[0]?.name}</Link>
         </div>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {relatedProducts(product).map((p, i) => (
+          {relacionadas.map((p, i) => (
             <Reveal key={p.id} delay={i * 90} className="h-full">
               <ProductCard product={p} compact />
             </Reveal>

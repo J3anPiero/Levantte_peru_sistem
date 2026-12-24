@@ -212,7 +212,14 @@ export function VehicleArt({ bodyType, color, variant = "pintada", className, la
       role={decorativa ? "presentation" : "img"}
       aria-hidden={decorativa || undefined}
       aria-label={
-        decorativa ? undefined : (label ?? `Ilustración referencial de un ${bodyType.toLowerCase()} color ${color.toLowerCase()}`)
+        decorativa
+          ? undefined
+          : (label ??
+            // Carrocería y color pueden faltar —la consulta oficial no siempre
+            // los informa—, y "un  color " leído en voz alta no dice nada.
+            ["Ilustración referencial de un vehículo", bodyType && `tipo ${bodyType.toLowerCase()}`, color && `color ${color.toLowerCase()}`]
+              .filter(Boolean)
+              .join(" "))
       }
     >
       <defs>

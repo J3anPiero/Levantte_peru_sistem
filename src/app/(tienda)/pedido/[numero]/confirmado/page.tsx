@@ -6,7 +6,7 @@ import clsx from "clsx";
 import { Check, Download, Gift, MessageCircle } from "lucide-react";
 import { CheckoutSteps } from "@/components/checkout/checkout-steps";
 import { PartIllustration } from "@/components/product/part-illustration";
-import { getProduct } from "@/lib/catalog";
+import { useProductos } from "@/lib/usar-productos";
 import { formatDateTime, formatPrice } from "@/lib/format";
 import { getPlacedOrder, type PlacedOrder } from "@/lib/orders";
 import { whatsappLink } from "@/lib/site";
@@ -26,6 +26,18 @@ export default function OrderConfirmedPage({ params }: { params: Promise<{ numer
   useEffect(() => {
     setOrder(getPlacedOrder(numero) ?? null);
   }, [numero]);
+
+  /*
+   * Los productos se piden solo para la ilustración de cada línea: el nombre,
+   * la cantidad y el precio ya viven en el pedido guardado, y deben seguir
+   * saliendo de ahí aunque el producto haya cambiado de precio o se haya
+   * retirado del catálogo. Un comprobante no se reescribe.
+   *
+   * El hook va antes de los `return` tempranos: llamarlo después rompería la
+   * regla de orden de los hooks en los renders donde el pedido no existe.
+   */
+  const { productos } = useProductos(order ? order.items.map((i) => i.productId) : []);
+  const porId = new Map(productos.map((x) => [x.id, x]));
 
   if (order === undefined) return <div className="container-x py-16 text-sm text-muted">Cargando…</div>;
 
@@ -104,7 +116,7 @@ export default function OrderConfirmedPage({ params }: { params: Promise<{ numer
           <h2 className="text-lg font-bold">Resumen</h2>
           <div className="flex flex-col gap-3">
             {order.items.map((it) => {
-              const p = getProduct(it.productId);
+              const p = porId.get(it.productId);
               return (
                 <div key={it.productId} className="flex items-center gap-3">
                   <span className="flex size-[52px] shrink-0 items-center justify-center rounded-[10px] border border-line bg-mist">{p && <PartIllustration kind={p.kind} size={34} />}</span>

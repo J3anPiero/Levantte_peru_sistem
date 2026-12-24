@@ -1,16 +1,21 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import clsx from "clsx";
-import { products, productsPendingPrice } from "@/data/products";
+import { resumenCatalogo, todosLosProductos } from "@/lib/catalogo-db";
 import { productBrand, productCategory } from "@/lib/catalog";
 import { formatPrice } from "@/lib/format";
 import { PartIllustration } from "@/components/product/part-illustration";
 import { PendingAction } from "@/components/admin/pending-action";
+import { StockAdjust } from "@/components/admin/stock-adjust";
 
 export const metadata: Metadata = { title: "Productos" };
 
-export default function AdminProducts() {
-  const pendingPrice = productsPendingPrice.length;
+// Stock y precios se editan desde el panel: nada de prerrenderizar.
+export const dynamic = "force-dynamic";
+
+export default async function AdminProducts() {
+  const [products, resumen] = await Promise.all([todosLosProductos(), resumenCatalogo()]);
+  const pendingPrice = resumen.sinPrecio;
 
   return (
     <>
@@ -77,7 +82,7 @@ export default function AdminProducts() {
                         </span>
                       ) : null}
                     </td>
-                    <td className={clsx("px-3.5 py-2.5 font-bold", p.stock === 0 ? "text-danger" : low ? "text-warn" : "")}>{p.stock}<span className="ml-1 font-normal text-muted">/ mín. {p.stockMin}</span></td>
+                    <td className="px-3.5 py-2.5"><span className={clsx("inline-flex items-center gap-2 font-bold", p.stock === 0 ? "text-danger" : low ? "text-warn" : "")}><StockAdjust productId={p.id} stock={p.stock} /><span className="font-normal text-muted">/ mín. {p.stockMin}</span></span></td>
                     <td className="px-3.5 py-2.5"><span className={clsx("rounded-full px-2.5 py-1 text-xs font-semibold", p.stock === 0 ? "bg-danger-soft text-danger" : low ? "bg-warn-soft text-warn" : "bg-ok-soft text-ok")}>{p.stock === 0 ? "Sin stock" : low ? "Stock crítico" : "Publicado"}</span></td>
                     <td className="px-3.5 py-2.5"><PendingAction variant="link" detail="Editará la ficha del producto.">Editar</PendingAction></td>
                   </tr>

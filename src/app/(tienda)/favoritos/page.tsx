@@ -2,23 +2,23 @@
 
 import Link from "next/link";
 import { Heart, ShoppingCart, Trash2 } from "lucide-react";
-import { products } from "@/data/products";
 import { useCart } from "@/components/cart/cart-provider";
 import { useFavorites } from "@/components/favorites/favorites-provider";
 import { ProductCard } from "@/components/product/product-card";
 import { Breadcrumbs } from "@/components/ui/breadcrumbs";
 import { stockState } from "@/lib/catalog";
+import { useProductos } from "@/lib/usar-productos";
 
 export default function FavoritesPage() {
   const { ids, hydrated, clear } = useFavorites();
   const cart = useCart();
 
   // El orden lo manda la lista guardada, no el catálogo: lo último que marcaste
-  // va primero.
-  const saved = ids.map((id) => products.find((p) => p.id === id)).filter((p) => p !== undefined);
+  // va primero. `useProductos` respeta el orden de los identificadores.
+  const { productos: saved, listo } = useProductos(ids);
   const disponibles = saved.filter((p) => p.stock > 0);
 
-  if (!hydrated) {
+  if (!hydrated || !listo) {
     return <div className="container-x py-16 text-sm text-muted">Cargando tus favoritos…</div>;
   }
 
@@ -57,7 +57,7 @@ export default function FavoritesPage() {
             <button
               type="button"
               onClick={() => {
-                for (const p of disponibles) cart.add(p.id);
+                for (const p of disponibles) cart.add(p);
                 cart.notify(
                   "Favoritos agregados al carrito",
                   `${disponibles.length} ${disponibles.length === 1 ? "repuesto" : "repuestos"} con stock`,

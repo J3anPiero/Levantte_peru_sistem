@@ -5,7 +5,7 @@ import { PlateLookup } from "@/components/plate/plate-lookup";
 export const metadata: Metadata = {
   title: "Buscar repuestos por placa",
   description:
-    "Escribe la placa de tu vehículo y te mostramos el VIN, el despiece por sistemas y qué repuestos tenemos en stock para ese auto.",
+    "Escribe la placa de tu vehículo y te mostramos el despiece por sistemas y qué repuestos tenemos en stock para ese auto.",
 };
 
 export default async function PlatePage({ searchParams }: { searchParams: Promise<{ p?: string | string[] }> }) {

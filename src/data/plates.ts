@@ -1,4 +1,4 @@
-import { buildVin, normalizePlate, yearCode, type VehicleRecord } from "@/lib/plate";
+import type { VehicleRecord } from "@/lib/plate";
 
 /*
  * Padrón SINTÉTICO de vehículos para probar el buscador por placa.
@@ -6,18 +6,27 @@ import { buildVin, normalizePlate, yearCode, type VehicleRecord } from "@/lib/pl
  * Ninguna de estas placas corresponde a un vehículo real: las combinaciones se
  * eligieron para cubrir los modelos que tienen piezas en el catálogo, más un
  * caso sin repuestos específicos para ver el comportamiento del desguace cuando
- * no hay stock exacto. Los VIN se arman con códigos de fabricante reales y el
- * dígito verificador calculado, así que pasan la validación del estándar aunque
- * el número no pertenezca a ningún vehículo.
+ * no hay stock exacto.
+ *
+ * Este archivo NO contiene VIN ni nada con lo que se pueda armar uno. Eso vive
+ * en plates-vin.ts, que es server-only, y están separados por un motivo
+ * concreto: `samplePlates` se usa en el buscador, que es un componente de
+ * cliente, así que todo lo que este módulo exporte acaba descargándoselo el
+ * navegador. Mientras los códigos de fabricante, planta y serie estuvieron
+ * aquí, cualquiera podía rearmar los diecisiete caracteres desde la consola,
+ * por mucho que la ficha enseñara solo cuatro.
  */
 
-interface Seed extends Omit<VehicleRecord, "vin"> {
-  wmi: string;
-  vds: string;
-  serial: string;
-}
+/**
+ * Un vehículo del padrón tal como se guarda aquí: sin número de serie.
+ *
+ * No confundir con `VehiclePublic` de @/lib/plate, que es lo que se le
+ * entrega al navegador y sí lleva los cuatro últimos caracteres del VIN.
+ * Este tipo no los lleva porque aquí no hay VIN del que sacarlos.
+ */
+export type VehiculoDelPadron = Omit<VehicleRecord, "vin">;
 
-const seeds: Seed[] = [
+export const seeds: VehiculoDelPadron[] = [
   {
     plate: "V1A-234",
     make: "Toyota",
@@ -28,10 +37,6 @@ const seeds: Seed[] = [
     transmission: "Manual",
     bodyType: "Pickup doble cabina",
     color: "Gris plata",
-    plant: "Z",
-    wmi: "MR0",
-    vds: "HA8ED",
-    serial: "417620",
   },
   {
     plate: "X9Z-001",
@@ -43,10 +48,6 @@ const seeds: Seed[] = [
     transmission: "Automática",
     bodyType: "SUV",
     color: "Gris grafito",
-    plant: "Z",
-    wmi: "MR0",
-    vds: "GX8EA",
-    serial: "558913",
   },
   {
     plate: "ARQ-845",
@@ -58,10 +59,6 @@ const seeds: Seed[] = [
     transmission: "Automática",
     bodyType: "SUV",
     color: "Blanco",
-    plant: "U",
-    wmi: "KMH",
-    vds: "JU81B",
-    serial: "092744",
   },
   {
     plate: "B2C-118",
@@ -73,10 +70,6 @@ const seeds: Seed[] = [
     transmission: "Automática",
     bodyType: "SUV",
     color: "Negro",
-    plant: "5",
-    wmi: "KNA",
-    vds: "PU81C",
-    serial: "331408",
   },
   {
     plate: "D4F-902",
@@ -88,10 +81,6 @@ const seeds: Seed[] = [
     transmission: "Automática",
     bodyType: "Sedán",
     color: "Plata",
-    plant: "L",
-    wmi: "3N1",
-    vds: "AB7AP",
-    serial: "604177",
   },
   {
     plate: "T7K-330",
@@ -103,10 +92,6 @@ const seeds: Seed[] = [
     transmission: "Automática",
     bodyType: "Sedán",
     color: "Blanco perla",
-    plant: "B",
-    wmi: "9BR",
-    vds: "BLWHE",
-    serial: "210356",
   },
   {
     plate: "M3P-574",
@@ -118,10 +103,6 @@ const seeds: Seed[] = [
     transmission: "Manual",
     bodyType: "Hatchback",
     color: "Rojo",
-    plant: "Z",
-    wmi: "MR0",
-    vds: "KS9AF",
-    serial: "148290",
   },
   {
     plate: "C5H-760",
@@ -133,22 +114,8 @@ const seeds: Seed[] = [
     transmission: "Manual",
     bodyType: "Sedán",
     color: "Azul",
-    plant: "D",
-    wmi: "LSG",
-    serial: "873025",
-    vds: "KA48D",
   },
 ];
-
-export const vehicleRegistry: Record<string, VehicleRecord> = Object.fromEntries(
-  seeds.map(({ wmi, vds, serial, ...vehicle }) => [
-    normalizePlate(vehicle.plate),
-    {
-      ...vehicle,
-      vin: buildVin({ wmi, vds, yearCode: yearCode(vehicle.year), plant: vehicle.plant, serial }),
-    },
-  ]),
-);
 
 /**
  * Placas sugeridas en la interfaz para que cualquiera pueda probar el buscador.
@@ -162,13 +129,3 @@ export const samplePlates = seeds.map((s) => ({
   bodyType: s.bodyType,
   color: s.color,
 }));
-
-/**
- * Punto único de cambio cuando exista el servicio real de consulta vehicular.
- * El retardo simula la latencia de una API para que la interfaz muestre su
- * estado de carga tal como se comportará en producción.
- */
-export async function lookupPlate(plate: string): Promise<VehicleRecord | null> {
-  await new Promise((resolve) => setTimeout(resolve, 600));
-  return vehicleRegistry[normalizePlate(plate)] ?? null;
-}

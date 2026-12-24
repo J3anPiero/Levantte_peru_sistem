@@ -1,0 +1,414 @@
+// Esquema de la base de GAUDI.
+//
+// Los identificadores son los mismos que traían los archivos de datos
+// ("frenos", "g-ca-11183", "LP-FR-04592"): legibles, estables y ya presentes en
+// las URL del sitio. Cambiarlos por UUID habría roto cada enlace publicado a
+// cambio de nada.
+//
+// El dinero se guarda como Decimal(10,2), nunca como coma flotante: 0.1 + 0.2
+// no da 0.3 en binario y una tienda no puede permitirse ese redondeo. La capa
+// de acceso lo convierte a número al salir, porque el resto del código ya
+// trabaja con `number`.
+//
+// La URL de conexión no vive aquí: desde Prisma 7 va en prisma.config.ts para
+// las migraciones, y en el adaptador que recibe PrismaClient en tiempo de
+// ejecución (src/lib/db.ts).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/* ------------------------------------------------------------- catálogo -- */
+
+enum PartKind {
+  pads
+  disc
+  filter
+  airfilter
+  plug
+  battery
+  shock
+  lamp
+  belt
+  fluid
+  sensor
+  kit
+  clutch
+  engine
+  transmission
+  body
+}
+
+/// Si la pieza es de fábrica o equivalente homologado.
+enum PartOrigin {
+  original
+  alternativo
+}
+
+enum Position {
+  delantero
+  posterior
+}
+
+enum Badge {
+  nuevo
+  destacado
+  masVendido
+}
+
+model Brand {
+  id       String     @id
+  slug     String     @unique
+  name     String
+  origin   PartOrigin
+  products Product[]
+
+  @@map("marcas")
+}
+
+model Category {
+  id          String     @id
+  slug        String     @unique
+  name        String
+  description String
+  icon        PartKind
+  parentId    String?
+  parent      Category?  @relation("Arbol", fields: [parentId], references: [id])
+  children    Category[] @relation("Arbol")
+  products    Product[]
+
+  @@index([parentId])
+  @@map("categorias")
+}
+
+/// Nomenclatura de tipos de pieza (car-api). El slug en inglés es estable
+/// entre versiones de esa base; el nombre comercial en español, no.
+model PartTypeRef {
+  slug     String    @id
+  name     String
+  products Product[]
+
+  @@map("tipos_de_pieza")
+}
+
+model Product {
+  id          String      @id
+  sku         String      @unique
+  slug        String      @unique
+  name        String
+  shortName   String?
+  description String
+  oem         String?
+  ref         String?
+  kind        PartKind
+  origin      PartOrigin
+  position    Position?
+  badges      Badge[]
+
+  brandId      String
+  brand        Brand        @relation(fields: [brandId], references: [id])
+  categoryId   String
+  category     Category     @relation(fields: [categoryId], references: [id])
+  partTypeSlug String?
+  partType     PartTypeRef? @relation(fields: [partTypeSlug], references: [slug])
+
+  price          Decimal  @db.Decimal(10, 2)
+  compareAtPrice Decimal? @db.Decimal(10, 2)
+  /// Costo de reposición. Solo lo ve el panel; nunca llega a la tienda.
+  cost           Decimal? @db.Decimal(10, 2)
+  /// `true` mientras el precio sea un marcador y no un precio del negocio.
+  /// El panel lo usa para saber qué falta cargar antes de publicar.
+  priceEstimated Boolean  @default(true)
+
+  stock          Int
+  stockMin       Int      @default(0)
+  leadTimeDays   Int?
+  warrantyMonths Int      @default(0)
+  soldCount      Int      @default(0)
+  ratingAvg      Float?
+  ratingCount    Int?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  specs       Spec[]
+  fits        Fit[]
+  orderItems  OrderItem[]
+  stockMoves  StockMove[]
+  priceChanges PriceChange[]
+
+  @@index([categoryId])
+  @@index([brandId])
+  @@index([priceEstimated])
+  @@map("productos")
+}
+
+model Spec {
+  id        Int     @id @default(autoincrement())
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  label     String
+  value     String
+  orden     Int     @default(0)
+
+  @@index([productId])
+  @@map("especificaciones")
+}
+
+/// Compatibilidad de una pieza con un rango de años de un modelo.
+/// Una pieza sin ninguna fila aquí se considera universal.
+model Fit {
+  id        Int     @id @default(autoincrement())
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  make      String
+  model     String
+  yearFrom  Int
+  yearTo    Int
+  engine    String?
+
+  @@index([productId])
+  @@index([make, model])
+  @@map("compatibilidades")
+}
+
+/* ---------------------------------------------------------------- placas -- */
+
+enum Fuel {
+  gasolina
+  diesel
+  glp
+  hibrido
+}
+
+enum Transmission {
+  manual
+  automatica
+}
+
+/// Padrón de vehículos del buscador por placa. Hoy se siembra con el padrón
+/// sintético del repositorio; en producción lo llena el proveedor de consulta
+/// vehicular. Ver src/lib/plate-provider.ts.
+model Plate {
+  plate        String        @id
+  /// VIN cifrado con AES-256-GCM (src/lib/cifrado.ts). Nunca en claro: el
+  /// número de serie identifica al vehículo y, por el padrón, a su dueño, y
+  /// un volcado de esta tabla no debe entregarlo. La tienda solo enseña sus
+  /// cuatro últimos caracteres, y esos se calculan antes de guardar.
+  vinCifrado   String        @map("vin_cifrado")
+  make         String
+  model        String
+  year         Int
+  bodyType     String
+  color        String
+  engine       String?
+  fuel         Fuel?
+  transmission Transmission?
+  /// De dónde salió: padron, proveedor o manual.
+  source       String        @default("padron")
+  fetchedAt    DateTime      @default(now())
+
+  @@map("placas")
+}
+
+/* -------------------------------------------------------------- clientes -- */
+
+enum CustomerType {
+  persona
+  empresa
+}
+
+model Customer {
+  id           String       @id @default(cuid())
+  email        String       @unique
+  /// PBKDF2 con 150 000 iteraciones. Nunca la contraseña en claro.
+  passwordHash String
+  salt         String
+  nombres      String
+  apellidos    String
+  telefono     String?
+  /// DNI para persona, RUC para empresa.
+  documento    String?
+  customerType CustomerType @default(persona)
+  createdAt    DateTime     @default(now())
+
+  addresses Address[]
+  orders    Order[]
+  wallet    WalletTx[]
+
+  @@map("clientes")
+}
+
+model Address {
+  id         String   @id @default(cuid())
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  label      String?
+  line       String
+  district   String
+  city       String   @default("Arequipa")
+  reference  String?
+  isDefault  Boolean  @default(false)
+
+  @@index([customerId])
+  @@map("direcciones")
+}
+
+/* --------------------------------------------------------------- pedidos -- */
+
+enum OrderStatus {
+  pagado
+  por_validar
+  preparando
+  en_camino
+  entregado
+  cancelado
+}
+
+enum InvoiceType {
+  boleta
+  factura
+}
+
+model Order {
+  id     String @id @default(cuid())
+  number String @unique
+
+  customerId String?
+  customer   Customer? @relation(fields: [customerId], references: [id])
+  /// Se guarda aparte del cliente: un pedido es un documento, y debe seguir
+  /// diciendo a nombre de quién se emitió aunque la cuenta cambie o se borre.
+  customerName String
+  customerDoc  String?
+
+  invoiceType   InvoiceType @default(boleta)
+  paymentMethod String
+  status        OrderStatus @default(por_validar)
+
+  subtotal Decimal @db.Decimal(10, 2)
+  discount Decimal @default(0) @db.Decimal(10, 2)
+  shipping Decimal @default(0) @db.Decimal(10, 2)
+  total    Decimal @db.Decimal(10, 2)
+
+  couponCode String?
+  coupon     Coupon? @relation(fields: [couponCode], references: [code])
+
+  shippingAddress String?
+  notes           String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  items   OrderItem[]
+  changes OrderChange[]
+
+  @@index([status])
+  @@index([createdAt])
+  @@map("pedidos")
+}
+
+model OrderItem {
+  id      String @id @default(cuid())
+  orderId String
+  order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  /// Opcional a propósito: si una pieza se descataloga, el pedido no puede
+  /// perder la línea. Por eso el nombre y el SKU se copian aquí.
+  productId String?
+  product   Product? @relation(fields: [productId], references: [id])
+  sku       String
+  name      String
+  qty       Int
+  unitPrice Decimal @db.Decimal(10, 2)
+
+  @@index([orderId])
+  @@map("lineas_de_pedido")
+}
+
+/// Quién cambió el estado de un pedido y cuándo. Sin esto, "¿quién canceló
+/// este pedido?" no tiene respuesta.
+model OrderChange {
+  id        Int         @id @default(autoincrement())
+  orderId   String
+  order     Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  from      OrderStatus
+  to        OrderStatus
+  note      String?
+  actor     String      @default("panel")
+  createdAt DateTime    @default(now())
+
+  @@index([orderId])
+  @@map("cambios_de_pedido")
+}
+
+/* --------------------------------------------------- cupones y billetera -- */
+
+enum DiscountKind {
+  porcentaje
+  monto
+}
+
+model Coupon {
+  code       String       @id
+  kind       DiscountKind
+  value      Decimal      @db.Decimal(10, 2)
+  minAmount  Decimal?     @db.Decimal(10, 2)
+  expiresAt  DateTime?
+  active     Boolean      @default(true)
+  usageLimit Int?
+  usedCount  Int          @default(0)
+  orders     Order[]
+
+  @@map("cupones")
+}
+
+/// Movimientos de la billetera. El saldo es la suma de los importes, no un
+/// campo guardado: un saldo almacenado y una lista de movimientos siempre
+/// terminan discrepando, y entonces no se sabe cuál de los dos miente.
+model WalletTx {
+  id          String   @id @default(cuid())
+  customerId  String
+  customer    Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  amount      Decimal  @db.Decimal(10, 2)
+  concept     String
+  orderNumber String?
+  createdAt   DateTime @default(now())
+
+  @@index([customerId])
+  @@map("movimientos_billetera")
+}
+
+/* ------------------------------------------------------------ inventario -- */
+
+/// Toda variación de stock deja rastro. El campo `stock` del producto es el
+/// acumulado para leer rápido; esta tabla es la que explica por qué vale eso.
+model StockMove {
+  id        Int      @id @default(autoincrement())
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  delta     Int
+  reason    String
+  note      String?
+  actor     String   @default("panel")
+  createdAt DateTime @default(now())
+
+  @@index([productId])
+  @@map("movimientos_de_stock")
+}
+
+/// Historial de precios. Un precio que cambia sin dejar rastro hace imposible
+/// responder qué costaba una pieza el día que se vendió.
+model PriceChange {
+  id        Int      @id @default(autoincrement())
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  fromPrice Decimal? @db.Decimal(10, 2)
+  toPrice   Decimal  @db.Decimal(10, 2)
+  actor     String   @default("panel")
+  createdAt DateTime @default(now())
+
+  @@index([productId])
+  @@map("cambios_de_precio")
+}

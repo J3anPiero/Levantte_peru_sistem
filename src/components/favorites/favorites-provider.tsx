@@ -1,7 +1,6 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { products } from "@/data/products";
 
 /*
  * Lista de favoritos.
@@ -41,7 +40,10 @@ export function FavoritesProvider({ children }: { children: React.ReactNode }) {
       if (raw) {
         const parsed = JSON.parse(raw) as unknown;
         if (Array.isArray(parsed)) {
-          setIds(parsed.filter((id): id is string => typeof id === "string" && products.some((p) => p.id === id)));
+          // Sin comprobar contra el catálogo: ya no está en el paquete. Un
+          // favorito que apunte a un producto retirado no devuelve producto
+          // al pedirlo y la página lo descarta al pintar.
+          setIds(parsed.filter((id): id is string => typeof id === "string"));
         }
       }
     } catch {

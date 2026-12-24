@@ -1,7 +1,3 @@
-import { categoryTree } from "@/data/categories";
-import { products } from "@/data/products";
-import { fitsVehicle } from "./catalog";
-import type { VehicleRecord } from "./plate";
 import type { Product } from "./types";
 
 /**
@@ -81,31 +77,16 @@ export interface ZoneResult extends Zone {
   available: number;
 }
 
-/**
- * Cruza el vehículo con el catálogo y devuelve, por zona, las piezas que le
- * corresponden. Una pieza sin compatibilidades declaradas se considera universal
- * en lugar de descartarla, porque aplica a cualquier vehículo.
+/*
+ * `teardown()` ya no vive aquí: cruzaba el catálogo entero y, como lo usa el
+ * buscador por placa —un componente de cliente—, arrastraba los 197 productos
+ * al paquete del navegador. Ahora el cruce lo hace la base en
+ * src/lib/despiece-db.ts y la página lo pide a /api/despiece.
+ *
+ * Lo que queda en este archivo es puro: las zonas, sus coordenadas sobre el
+ * dibujo y los totales. Nada de eso consulta nada, así que puede viajar al
+ * navegador sin coste.
  */
-export function teardown(vehicle: Pick<VehicleRecord, "make" | "model" | "year">): ZoneResult[] {
-  const query = { make: vehicle.make, model: vehicle.model, year: vehicle.year };
-
-  return zones.map((zone) => {
-    const ids = new Set(zone.categories.flatMap((c) => categoryTree(c)));
-    const parts = products
-      .filter((p) => ids.has(p.categoryId))
-      .map((product) => ({ product, fit: fitsVehicle(product, query) }))
-      .filter((entry) => entry.fit !== false)
-      .map<ZonePart>(({ product, fit }) => ({ product, match: fit === true ? "exacta" : "universal" }))
-      // Primero las compatibilidades exactas, y dentro de ellas lo que hay en stock.
-      .sort((a, b) => {
-        if (a.match !== b.match) return a.match === "exacta" ? -1 : 1;
-        if ((a.product.stock > 0) !== (b.product.stock > 0)) return a.product.stock > 0 ? -1 : 1;
-        return b.product.soldCount - a.product.soldCount;
-      });
-
-    return { ...zone, parts, available: parts.filter((p) => p.product.stock > 0).length };
-  });
-}
 
 export function teardownTotals(result: ZoneResult[]) {
   const all = result.flatMap((z) => z.parts);
